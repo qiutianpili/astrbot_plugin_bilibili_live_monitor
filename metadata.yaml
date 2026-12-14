@@ -1,5 +1,5 @@
 name: bilibili_live_monitor
 desc: Notify bound chats when a Bilibili live stream starts or ends.
 author: Codex
-version: 0.1.0
+version: 0.2.0
 repo: https://github.com/qiutianpili/astrbot_plugin_bilibili_live_monitor
