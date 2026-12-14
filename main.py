@@ -8,7 +8,7 @@ import aiohttp
 from astrbot.api import star
 from astrbot.api.star import register
 from astrbot.api.event import AstrMessageEvent, filter
-from astrbot.api.message_components import Plain
+from astrbot.api.message_components import Image, Plain
 from astrbot.core import logger
 from astrbot.core.message.message_event_result import MessageChain
 
@@ -39,7 +39,7 @@ TEXT = {
 @register(
     "bilibili_live_monitor",
     "Codex",
-    "Monitor a Bilibili live room and notify a bound QQ group when it goes live.",
+    "Notify bound chats when a Bilibili live stream starts or ends.",
     "0.1.0",
 )
 class Main(star.Star):
@@ -144,6 +144,7 @@ class Main(star.Star):
                 continue
             monitor["last_live_status"] = state.get("last_live_status")
             monitor["last_live_key"] = str(state.get("last_live_key") or "")
+            monitor["last_live_cover"] = state.get("last_live_cover", "")
         return cfg
 
     def _save_config(self, cfg: dict[str, Any] | None = None) -> None:
@@ -246,6 +247,7 @@ class Main(star.Star):
                     "notify_at_all": self._to_bool(raw.get("notify_at_all", False), default=False),
                     "last_live_status": last_live_status,
                     "last_live_key": str(raw.get("last_live_key") or ""),
+                    "last_live_cover": str(raw.get("last_live_cover") or ""),
                 }
             )
         return monitors
@@ -332,6 +334,7 @@ class Main(star.Star):
             )
             action = TEXT["updated"]
 
+        monitor["last_live_cover"] = room.get("cover", "") if room["live_status"] == 1 else ""
         self._save_config()
         status = TEXT["live"] if room["live_status"] == 1 else TEXT["offline"]
         yield event.plain_result(
@@ -467,23 +470,30 @@ class Main(star.Star):
             if not monitor.get("room_id") or not monitor.get("target_session"):
                 continue
 
-            room = await self._fetch_room(str(monitor["room_id"]))
-            current_status = int(room["live_status"])
-            previous_status = monitor.get("last_live_status")
-
-            if previous_status is None:
-                monitor["last_live_status"] = current_status
-                monitor["last_live_key"] = room["live_key"]
-                changed = True
+            try:
+                room = await self._fetch_room(str(monitor["room_id"]))
+            except Exception as e:
+                logger.warning(f"bilibili_live_monitor: room {monitor['room_id']} check failed: {e}")
                 continue
 
-            if current_status == 1 and int(previous_status) != 1:
-                await self._send_notification(monitor, room, test=False)
+            current_status = room["live_status"]
+            previous_status = monitor.get("last_live_status")
+            last_cover = monitor.get("last_live_cover", "")
+            is_live = current_status == 1
+            was_live = previous_status == 1
 
-            if monitor.get("last_live_status") != current_status:
+            if previous_status is not None and was_live != is_live:
+                if not is_live and not room.get("cover"):
+                    room = {**room, "cover": last_cover}
+                if not await self._send_notification(monitor, room, test=False):
+                    continue
+
+            cover = (room.get("cover") or last_cover) if is_live else ""
+            if previous_status != current_status or cover != last_cover:
                 changed = True
             monitor["last_live_status"] = current_status
-            if current_status == 1:
+            monitor["last_live_cover"] = cover
+            if is_live or previous_status is None:
                 monitor["last_live_key"] = room["live_key"]
 
         if changed:
@@ -531,6 +541,19 @@ class Main(star.Star):
             f"room_init={room_init_payload}; getRoomInfoOld={uid_payload}"
         )
 
+    @staticmethod
+    def _cover_url(data: dict[str, Any]) -> str:
+        for field in ("user_cover", "cover", "keyframe"):
+            url = data.get(field)
+            if not isinstance(url, str):
+                continue
+            url = url.strip()
+            if url.startswith("//"):
+                url = "https:" + url
+            if url.startswith(("https://", "http://")):
+                return url
+        return ""
+
     async def _fetch_room(self, room_id: str) -> dict[str, Any]:
         room_id = await self._resolve_room_id(room_id)
         url = "https://api.live.bilibili.com/room/v1/Room/get_info"
@@ -544,6 +567,8 @@ class Main(star.Star):
             raise RuntimeError(f"Bilibili API error: {payload}")
 
         data = payload["data"]
+        if str(data.get("live_status")) not in {"0", "1", "2"}:
+            raise RuntimeError("Bilibili API returned an invalid live_status")
         room_id_resolved = data.get("room_id") or room_id
         uname = data.get("uname") or TEXT["unknown_anchor"]
 
@@ -562,8 +587,8 @@ class Main(star.Star):
             "short_id": data.get("short_id") or "",
             "title": data.get("title") or TEXT["untitled_room"],
             "uname": uname,
-            "live_status": int(data.get("live_status") or 0),
-            "cover": data.get("user_cover") or data.get("cover") or "",
+            "live_status": int(data["live_status"]),
+            "cover": self._cover_url(data),
             "area_name": data.get("area_name") or "",
             "parent_area_name": data.get("parent_area_name") or "",
             "live_time": data.get("live_time") or "",
@@ -573,26 +598,41 @@ class Main(star.Star):
         return room
 
     async def _send_notification(self, monitor: dict[str, Any], room: dict[str, Any], test: bool) -> bool:
-        title = "B\u7ad9\u76f4\u64ad\u6d4b\u8bd5\u63d0\u9192" if test else "B\u7ad9\u5f00\u64ad\u63d0\u9192"
-        prefix = "[\u6d4b\u8bd5] " if test else ""
+        if test:
+            title = "[\u6d4b\u8bd5] B\u7ad9\u76f4\u64ad\u6d4b\u8bd5\u63d0\u9192"
+        elif room["live_status"] == 1:
+            title = "B\u7ad9\u5f00\u64ad\u63d0\u9192"
+        else:
+            title = "B\u7ad9\u4e0b\u64ad\u63d0\u9192"
         area = " / ".join(x for x in [room.get("parent_area_name"), room.get("area_name")] if x)
         lines = [
-            f"{prefix}{title}",
+            title,
             f"\u4e3b\u64ad\uff1a{room['uname']}",
             f"\u6807\u9898\uff1a{room['title']}",
         ]
         if area:
             lines.append(f"\u5206\u533a\uff1a{area}")
-        if room.get("live_time"):
+        if room.get("live_time") and (test or room["live_status"] == 1):
             lines.append(f"\u5f00\u64ad\u65f6\u95f4\uff1a{room['live_time']}")
         lines.append(f"\u94fe\u63a5\uff1a{room['url']}")
         if monitor.get("notify_at_all"):
             lines.insert(0, "@\u5168\u4f53\u6210\u5458")
 
-        return await self.context.send_message(
-            str(monitor["target_session"]),
-            MessageChain(chain=[Plain("\n".join(lines))]),
-        )
+        target = str(monitor["target_session"])
+        text = "\n".join(lines)
+        cover = room.get("cover")
+        if cover:
+            try:
+                message = MessageChain(chain=[Image.fromURL(cover), Plain(text)])
+                if await self.context.send_message(target, message):
+                    return True
+            except Exception as e:
+                logger.warning(
+                    f"bilibili_live_monitor: failed to send cover for room "
+                    f"{room['room_id']}, retrying with text only: {e}"
+                )
+
+        return await self.context.send_message(target, MessageChain(chain=[Plain(text)]))
 
     def _find_monitor(
         self,
