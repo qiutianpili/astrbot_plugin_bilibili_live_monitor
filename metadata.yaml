@@ -1,0 +1,5 @@
+name: bilibili_live_monitor
+desc: Monitor a Bilibili live room and notify a bound QQ group when it goes live.
+author: Codex
+version: 0.1.0
+repo: https://github.com/qiutianpili/astrbot_plugin_bilibili_live_monitor

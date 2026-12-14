@@ -1,0 +1,16 @@
+{
+  "check_interval_minutes": {
+    "description": "检查间隔（分钟）",
+    "type": "int",
+    "default": 1,
+    "hint": "所有直播间共用的检查间隔。建议 1-5 分钟；数值越小，B 站 API 请求越频繁。"
+  },
+  "monitors_json": {
+    "description": "直播间推送绑定（JSON）",
+    "type": "text",
+    "editor_mode": true,
+    "editor_language": "json",
+    "default": "[]",
+    "hint": "这里会显示当前已绑定的直播间。每一项包含 room_id、target_session、enabled、notify_at_all。target_session 可填写 /sid 返回的完整会话 ID，也可以只填写 QQ 群号。"
+  }
+}
