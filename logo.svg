@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="B站直播监控">
+  <title>B站直播监控</title>
+  <rect width="64" height="64" rx="15" fill="#1c1c20"/>
+  <path d="M21 10.5l6 6.5M43 10.5l-6 6.5" stroke="#f4f4f5" stroke-width="3.6" stroke-linecap="round"/>
+  <rect x="9" y="17" width="46" height="34" rx="8" fill="#f4f4f5"/>
+  <rect x="14" y="22" width="36" height="24" rx="4.5" fill="#2a2a30"/>
+  <path d="M28 28.2v11.6a1 1 0 0 0 1.5.86l9.6-5.8a1 1 0 0 0 0-1.72l-9.6-5.8a1 1 0 0 0-1.5.86z" fill="#fb7299"/>
+  <path d="M22 51v3.5M42 51v3.5" stroke="#c4c4cc" stroke-width="3.6" stroke-linecap="round"/>
+  <circle cx="51" cy="15" r="7.5" fill="#1c1c20"/>
+  <circle cx="51" cy="15" r="4.6" fill="#ff4d4f"/>
+</svg>

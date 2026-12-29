@@ -1,0 +1,1390 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>B站直播监控</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22 width=%22256%22 height=%22256%22 role=%22img%22 aria-label=%22B%E7%AB%99%E7%9B%B4%E6%92%AD%E7%9B%91%E6%8E%A7%22%3E  %3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%231c1c20%22/%3E  %3Cpath d=%22M21 10.5l6 6.5M43 10.5l-6 6.5%22 stroke=%22%23f4f4f5%22 stroke-width=%223.6%22 stroke-linecap=%22round%22/%3E  %3Crect x=%229%22 y=%2217%22 width=%2246%22 height=%2234%22 rx=%228%22 fill=%22%23f4f4f5%22/%3E  %3Crect x=%2214%22 y=%2222%22 width=%2236%22 height=%2224%22 rx=%224.5%22 fill=%22%232a2a30%22/%3E  %3Cpath d=%22M28 28.2v11.6a1 1 0 0 0 1.5.86l9.6-5.8a1 1 0 0 0 0-1.72l-9.6-5.8a1 1 0 0 0-1.5.86z%22 fill=%22%23fb7299%22/%3E  %3Cpath d=%22M22 51v3.5M42 51v3.5%22 stroke=%22%23c4c4cc%22 stroke-width=%223.6%22 stroke-linecap=%22round%22/%3E  %3Ccircle cx=%2251%22 cy=%2215%22 r=%227.5%22 fill=%22%231c1c20%22/%3E  %3Ccircle cx=%2251%22 cy=%2215%22 r=%224.6%22 fill=%22%23ff4d4f%22/%3E%3C/svg%3E">
+  <style>
+    /* Folia 设置窗口风格（沿用姓名文件查找器 1.14.0）：中性窗口 + 白卡片，文字色由 --text-primary 按比例混出，按钮由强调色驱动 */
+    :root {
+      color-scheme: light;
+      --sans: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      --text-primary: #18181b;
+      --win: #f3f3f4; --side: #e9e9eb; --card: #ffffff; --menu: #ffffff; --raise: #ffffff; --knob: #ffffff; --pv: #ececef;
+      --ok: #1e9a5c; --warn: #b97a10; --err: #d04444;
+      --accent: #18181b; --on-accent: #ffffff; --brand: #fb7299;
+      --t1: var(--text-primary);
+      --t2: color-mix(in srgb, var(--text-primary) 62%, transparent);
+      --t3: color-mix(in srgb, var(--text-primary) 42%, transparent);
+      --line: color-mix(in srgb, var(--text-primary) 8%, transparent);
+      --line2: color-mix(in srgb, var(--text-primary) 16%, transparent);
+      --fill: color-mix(in srgb, var(--text-primary) 7%, transparent);
+      --fill2: color-mix(in srgb, var(--text-primary) 12%, transparent);
+      --track: color-mix(in srgb, var(--text-primary) 17%, transparent);
+      --err-soft: color-mix(in srgb, var(--err) 11%, transparent);
+      --warn-soft: color-mix(in srgb, var(--warn) 15%, transparent);
+      --ok-soft: color-mix(in srgb, var(--ok) 13%, transparent);
+      --pd-veil: rgba(243, 243, 244, .9);
+      --shadow: 0 0 0 1px var(--line2), 0 10px 28px rgba(0, 0, 0, .16);
+      --dur-fast: .12s; --dur-move: .22s; --dur-unfold: .3s;
+      --ease-out: cubic-bezier(.22, 1, .36, 1); --ease-std: cubic-bezier(.4, 0, .2, 1); --ease-travel: cubic-bezier(.65, 0, .35, 1);
+      --pd-quick: 120ms; --pd-base: 200ms; --pd-enter: 280ms; --pd-move: 420ms; --rise: 6px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark; --text-primary: #f4f4f5;
+        --win: #1a1a1d; --side: #141416; --card: #232327; --menu: #2b2b30; --raise: #45454c; --knob: #ececee; --pv: #151517;
+        --ok: #56c98d; --warn: #e3a949; --err: #ef6f6f; --accent: #f4f4f5; --on-accent: #17171a;
+        --pd-veil: rgba(11, 11, 13, .9); --shadow: 0 0 0 1px var(--line2), 0 10px 28px rgba(0, 0, 0, .45);
+      }
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark; --text-primary: #f4f4f5;
+      --win: #1a1a1d; --side: #141416; --card: #232327; --menu: #2b2b30; --raise: #45454c; --knob: #ececee; --pv: #151517;
+      --ok: #56c98d; --warn: #e3a949; --err: #ef6f6f; --accent: #f4f4f5; --on-accent: #17171a;
+      --pd-veil: rgba(11, 11, 13, .9); --shadow: 0 0 0 1px var(--line2), 0 10px 28px rgba(0, 0, 0, .45);
+    }
+    @supports not (color: color-mix(in srgb, red 50%, transparent)) {
+      :root { --t2: rgba(24,24,27,.62); --t3: rgba(24,24,27,.42); --line: rgba(24,24,27,.08); --line2: rgba(24,24,27,.16); --fill: rgba(24,24,27,.07); --fill2: rgba(24,24,27,.12); --track: rgba(24,24,27,.17); --err-soft: rgba(208,68,68,.11); --warn-soft: rgba(185,122,16,.15); --ok-soft: rgba(30,154,92,.13); }
+      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --t2: rgba(244,244,245,.62); --t3: rgba(244,244,245,.42); --line: rgba(244,244,245,.08); --line2: rgba(244,244,245,.16); --fill: rgba(244,244,245,.07); --fill2: rgba(244,244,245,.12); --track: rgba(244,244,245,.17); } }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      :root { --dur-fast: 0s; --dur-move: 0s; --dur-unfold: 0s; --pd-quick: 120ms; --pd-base: 120ms; --pd-enter: 120ms; --pd-move: 0ms; --rise: 0px; --ease-out: linear; --ease-travel: linear; }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; min-height: 100vh; background: var(--win); color: var(--t1); font: 400 14px/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
+    button, input, textarea, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    h1, h2, h3, p { margin: 0; }
+    [hidden] { display: none !important; }
+    :focus-visible:not(input, textarea, select) { outline: 2px solid var(--accent); outline-offset: 2px; }
+    ::-webkit-scrollbar { width: 12px; height: 12px; }
+    ::-webkit-scrollbar-thumb { border: 4px solid transparent; border-radius: 6px; background: var(--fill2); background-clip: content-box; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* ---- 窗口 */
+    .app-shell { max-width: 1240px; margin: 0 auto; padding: 18px 22px 40px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 2px 2px 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .logo { width: 40px; height: 40px; flex: none; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); }
+    .brand h1 { font: 600 18px/1.25 var(--sans); letter-spacing: -.01em; }
+    .eyebrow { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 12px; color: var(--t2); white-space: nowrap; }
+    .eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--t3); transition: background var(--dur-move) var(--ease-std); }
+    .eyebrow.online::before { background: var(--ok); animation: breathe 2.4s ease-in-out infinite; }
+    .eyebrow.offline::before { background: var(--err); animation: none; }
+    .eyebrow.paused::before { background: var(--warn); animation: none; }
+    @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+    @media (prefers-reduced-motion: reduce) { .eyebrow.online::before { animation: none; } }
+    .status-dot { display: none; }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+
+    .layout { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 20px; align-items: start; }
+    .side { position: sticky; top: 14px; z-index: 15; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 14px; background: var(--side); }
+    .nav-item { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--t2); font: 500 14px/1 var(--sans); text-align: left; white-space: nowrap; transition: background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std); }
+    .nav-item:hover { background: var(--fill); color: var(--t1); }
+    .nav-item[aria-current="page"] { background: var(--card); color: var(--t1); box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(0, 0, 0, .06); }
+    .content { min-width: 0; }
+    .page { animation: page-in var(--dur-move) var(--ease-out) backwards; }
+    @keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+    .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin: 0 2px 12px; }
+    .page-head h2 { font: 600 20px/1.3 var(--sans); letter-spacing: -.01em; }
+    .page-head .note { font-size: 12px; color: var(--t2); font-variant-numeric: tabular-nums; }
+    .sticky-head { position: sticky; top: 0; z-index: 12; margin: -6px -4px 12px; padding: 6px 6px; background: var(--win); }
+    .group-title { margin: 18px 4px 8px; font: 500 12px/1.3 var(--sans); color: var(--t2); }
+    .group-title:first-child { margin-top: 2px; }
+    .card { border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+    .card + .card { margin-top: 12px; }
+    .error { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: var(--err-soft); color: var(--err); font-size: 13px; cursor: pointer; overflow-wrap: anywhere; }
+
+    /* ---- 控件 */
+    .btn, .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--fill); color: var(--t1); font: 500 13px/1 var(--sans); text-decoration: none; white-space: nowrap; transition: background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std), opacity var(--dur-fast) var(--ease-std), transform var(--dur-fast) var(--ease-std); }
+    .btn:hover, .button:hover { background: var(--fill2); }
+    .btn:active, .button:active { transform: scale(.97); }
+    .btn.primary, .button.primary { background: var(--accent); color: var(--on-accent); }
+    .btn.primary:hover, .button.primary:hover { opacity: .88; background: var(--accent); }
+    .btn.ghost { background: transparent; color: var(--t2); }
+    .btn.ghost:hover, .btn.ghost[aria-pressed="true"] { background: var(--fill); color: var(--t1); }
+    .btn.danger, .button.danger { background: var(--err-soft); color: var(--err); }
+    .btn.danger.armed { background: var(--err); color: #fff; }
+    .btn[aria-pressed="true"]:not(.ghost) { background: var(--warn-soft); color: var(--warn); }
+    .btn.icon { width: 32px; padding: 0; }
+    .btn:disabled, .button:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+    .count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--fill2); color: var(--t1); font: 600 11px/1 var(--sans); font-variant-numeric: tabular-nums; }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6rem; padding: 3px 6px; border: 1px solid var(--line2); border-radius: 6px; background: var(--fill); color: var(--t2); font: 500 11px/1 var(--sans); box-shadow: 0 1px 1px rgba(0, 0, 0, .05); }
+    .search { position: relative; flex: 1 1 240px; min-width: 0; }
+    .search svg.i { position: absolute; left: 10px; top: 8px; color: var(--t3); pointer-events: none; }
+    .search input { padding-left: 32px !important; }
+    input:not([type="checkbox"]):not([type="file"]), textarea, select { width: 100%; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: var(--fill); color: var(--t1); font-size: 13px; transition: border-color var(--dur-fast) var(--ease-std), background var(--dur-fast) var(--ease-std); }
+    input:not([type="checkbox"]):focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); background: var(--card); }
+    input::placeholder, textarea::placeholder { color: var(--t3); }
+    textarea { min-height: 58px; height: auto; padding: 8px 10px; line-height: 1.45; resize: vertical; }
+    select { -webkit-appearance: none; appearance: none; padding-right: 28px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8a90' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
+    select.filter-select { width: auto; flex: 0 1 auto; min-width: 0; }
+    .switch { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 36px; height: 20px; margin: 0; border-radius: 10px; background: var(--track); cursor: pointer; transition: background var(--dur-fast) var(--ease-std); }
+    .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform var(--dur-move) var(--ease-out), background var(--dur-fast) var(--ease-std); }
+    .switch:checked { background: var(--accent); }
+    .switch:checked::after { transform: translateX(16px); background: var(--on-accent); }
+    .check { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+
+    /* ---- 设置行（Folia Group/Row：卡片里一行一项，行间细线） */
+    .rows > .row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; padding: 9px 16px; }
+    .rows > .row + .row::before { content: ""; position: absolute; top: 0; right: 0; left: 16px; height: 1px; background: var(--line); }
+    label.row { cursor: pointer; }
+    .row.stack { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 16px; }
+    .row-label { font-size: 14px; color: var(--t1); }
+    .row-label small { margin-left: 6px; font-size: 12px; color: var(--t3); }
+    .row input[type="number"] { width: 112px; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+    .row > select { width: auto; min-width: 180px; flex: none; }
+    .row.stack > input, .row.stack > textarea { width: 100%; }
+    .seg { display: flex; gap: 2px; width: max-content; max-width: 100%; margin-bottom: 14px; padding: 3px; overflow-x: auto; border-radius: 10px; background: var(--fill); scrollbar-width: none; }
+    .seg::-webkit-scrollbar { display: none; }
+    .seg button { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--t2); font: 500 13px/1 var(--sans); white-space: nowrap; transition: background var(--dur-fast) var(--ease-std), color var(--dur-fast) var(--ease-std); }
+    .seg button:hover { color: var(--t1); }
+    .seg button[aria-selected="true"] { background: var(--card); color: var(--t1); box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(0, 0, 0, .06); }
+    .check-list { display: grid; gap: 1px; max-height: 248px; overflow: auto; padding: 4px; border-radius: 8px; background: var(--fill); }
+    .check-item { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; cursor: pointer; }
+    .check-item:hover { background: var(--fill); }
+    .check-item input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+    .check-item:has(input:checked) { background: var(--card); box-shadow: 0 0 0 1px var(--line); font-weight: 500; }
+    .check-empty { padding: 8px; font-size: 13px; color: var(--t2); }
+
+    /* ---- 概览 */
+    .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .stat { padding: 14px 16px; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+    .stat-label { font-size: 12px; color: var(--t2); }
+    .stat-value { margin-top: 6px; font: 600 28px/1.1 var(--sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .progress-card { margin-top: 12px; padding: 14px 16px 16px; }
+    .progress-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .progress-title { display: flex; align-items: baseline; gap: 10px; }
+    .progress-title strong { font: 600 14px/1.3 var(--sans); }
+    .progress-percent { font: 600 18px/1 var(--sans); color: var(--t1); font-variant-numeric: tabular-nums; }
+    .progress-meter { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: 3px; background: var(--track); overflow: hidden; }
+    .progress-meter::-webkit-progress-bar { background: var(--track); border-radius: 3px; }
+    .progress-meter::-webkit-progress-value { background: var(--accent); border-radius: 3px; transition: width var(--dur-unfold) var(--ease-out); }
+    .progress-meter::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
+    .progress-meta { margin-top: 10px; font-size: 13px; color: var(--t1); }
+    .progress-files { margin-top: 4px; font-size: 12px; line-height: 1.5; color: var(--t2); overflow-wrap: anywhere; }
+
+    /* ---- 对话框 */
+    dialog { width: 680px; max-width: min(680px, calc(100vw - 24px)); padding: 0; border: 0; border-radius: 14px; background: var(--card); color: var(--t1); box-shadow: var(--shadow); }
+    dialog[open] { animation: fade-in var(--pd-enter) var(--ease-out); }
+    @keyframes fade-in { from { opacity: 0; } }
+    dialog::backdrop { background: rgba(0, 0, 0, .34); }
+    .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 18px 12px; }
+    .modal-title { font: 600 16px/1.35 var(--sans); overflow-wrap: anywhere; }
+    .modal-subtitle { margin-top: 3px; font-size: 12px; color: var(--t2); }
+    .modal-body { max-height: 66vh; overflow: auto; padding: 0 18px 16px; }
+    .preview-frame { display: flex; align-items: center; justify-content: center; min-height: 160px; overflow: hidden; border-radius: 10px; background: var(--pv); }
+    .preview-frame img { display: block; max-width: 100%; max-height: 58vh; object-fit: contain; }
+    .preview-frame iframe { width: 100%; height: 55vh; border: 0; }
+    .preview-placeholder { padding: 36px 20px; text-align: center; font-size: 13px; color: var(--t2); }
+    .details { display: grid; grid-template-columns: minmax(96px, .38fr) minmax(0, 1fr); gap: 8px 18px; margin-top: 16px; }
+    .details dt { font-size: 12px; color: var(--t2); }
+    .details dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; white-space: pre-line; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding: 12px 18px 16px; }
+
+    .toast { position: fixed; left: 50%; bottom: 20px; z-index: 900; max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: 500 13px/1.35 var(--sans); box-shadow: var(--shadow); opacity: 0; pointer-events: none; transform: translate(-50%, 8px); transition: opacity var(--pd-base) var(--ease-out), transform var(--pd-base) var(--ease-out); }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    /* ---- 思索（Ponder） */
+    .pd-capsule { position: fixed; left: 0; top: 0; z-index: 1001; pointer-events: none; user-select: none; opacity: 0; transition: opacity var(--pd-base) var(--ease-out); }
+    .pd-capsule.show { opacity: 1; }
+    .pd-capsule[data-place="page"] { left: 0 !important; right: 0; top: auto !important; bottom: 72px; display: flex; justify-content: center; }
+    .pd-pill { position: relative; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 6px; overflow: hidden; border-radius: 10px; background: var(--menu); box-shadow: 0 10px 28px rgba(0, 0, 0, .32), 0 0 0 1px var(--line2); color: var(--t1); font-size: 13px; transform: scale(.94); transform-origin: 0 0; transition: transform var(--pd-base) var(--ease-out); }
+    .pd-capsule[data-place="page"] .pd-pill { transform-origin: 50% 100%; }
+    .pd-capsule.show .pd-pill { transform: none; }
+    .pd-wipe { position: absolute; inset: 0; background: var(--accent); opacity: .18; transform: scaleX(0); transform-origin: left; }
+    .pd-keys { position: relative; display: inline-flex; gap: 4px; }
+    .pd-cell { position: relative; display: grid; overflow: hidden; white-space: nowrap; color: var(--t2); }
+    .pd-cell > span { grid-area: 1 / 1; justify-self: end; width: max-content; }
+    .pd-cell .pd-hold { opacity: 0; }
+    .pd-pill b { position: relative; font-weight: 500; white-space: nowrap; }
+    .pd-capsule.holding .pd-wipe { transform: scaleX(1); transition: transform 400ms linear; }
+    .pd-capsule.holding .pd-rest { opacity: 0; transition: opacity 400ms linear; }
+    .pd-capsule.holding .pd-hold { opacity: 1; transition: opacity 400ms linear; }
+    .pd-capsule.holding .pd-cell { transition: width 400ms linear; }
+
+    .pd-layer { position: fixed; inset: 0; z-index: 1000; color: var(--t1); font: 400 14px/1.45 var(--sans); }
+    .pd-catch { position: absolute; inset: 0; }
+    .pd-frame { position: fixed; left: 50%; top: 50%; width: 0; height: 0; border-radius: 10px; box-shadow: 0 0 0 2px var(--accent), 0 0 0 200vmax var(--pd-veil); pointer-events: none; animation: fade-in var(--pd-enter) var(--ease-out) backwards; transition: left var(--pd-move) var(--ease-travel), top var(--pd-move) var(--ease-travel), width var(--pd-move) var(--ease-travel), height var(--pd-move) var(--ease-travel); }
+    .pd-frame.empty { box-shadow: 0 0 0 200vmax var(--pd-veil); }
+    .pd-tag { position: absolute; bottom: calc(100% + 5px); left: -1px; max-width: 220px; padding: 0 6px; overflow: hidden; border-radius: 4px; background: var(--accent); color: var(--on-accent); font: 500 11px/17px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+    .pd-frame.tag-below .pd-tag { top: calc(100% + 5px); bottom: auto; }
+    .pd-frame.tag-inside .pd-tag { top: 6px; bottom: auto; left: 6px; }
+    .pd-frame.empty .pd-tag { display: none; }
+    .pd-card { position: fixed; left: 50%; bottom: 14px; width: min(760px, calc(100vw - 20px)); padding: 4px 16px 12px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); transform: translateX(-50%); animation: pd-rise var(--pd-enter) var(--ease-out) backwards; }
+    .pd-card[data-pos="top"] { top: 14px; bottom: auto; }
+    @keyframes pd-rise { from { opacity: 0; transform: translate(-50%, var(--rise)); } }
+    .pd-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; }
+    .pd-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--t2); }
+    .pd-title b { overflow: hidden; color: var(--t1); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .pd-card:focus { outline: none; }
+    .pd-tbtn { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--t2); font-size: 13px; white-space: nowrap; transition: background var(--pd-quick) var(--ease-out), color var(--pd-quick) var(--ease-out); }
+    .pd-tbtn:hover { background: var(--fill); color: var(--t1); }
+    .pd-line { height: 22px; overflow: hidden; font-size: 12px; line-height: 22px; color: var(--t2); text-overflow: ellipsis; white-space: nowrap; }
+    .pd-line b { margin-right: 10px; color: var(--t1); font-weight: 500; font-variant-numeric: tabular-nums; }
+    .pd-caption { min-height: 52px; margin-top: 2px; font-size: 16px; line-height: 26px; color: var(--t1); overflow-wrap: anywhere; }
+    .pd-caption code { padding: 1px 5px; border-radius: 5px; background: var(--fill); font-size: 13px; }
+    .pd-swap { animation: pd-swap var(--pd-enter) var(--ease-out) backwards; }
+    @keyframes pd-swap { from { opacity: 0; transform: translateY(var(--rise)); } }
+    .pd-transport { display: flex; align-items: center; gap: 12px; height: 40px; margin-top: 8px; }
+    .pd-ctrl { display: flex; flex: none; align-items: center; gap: 4px; margin-left: -6px; }
+    .pd-ibtn { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--t2); transition: background var(--pd-quick) var(--ease-out), color var(--pd-quick) var(--ease-out); }
+    .pd-ibtn:hover:not(:disabled) { background: var(--fill); color: var(--t1); }
+    .pd-ibtn:disabled { opacity: .3; cursor: default; }
+    .pd-play { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+    .pd-play:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); opacity: .88; }
+    .pd-ibtn svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
+    .pd-timeline { display: flex; flex: 1; gap: 4px; min-width: 0; height: 20px; }
+    .pd-seg { position: relative; flex: 1 1 0; min-width: 18px; transition: flex-grow var(--pd-move) var(--ease-travel); }
+    .pd-seg[data-current] { flex-grow: 9; }
+    .pd-seg-hit { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+    .pd-seg-track { position: absolute; top: 8px; right: 0; left: 0; height: 4px; overflow: hidden; border-radius: 2px; background: var(--track); pointer-events: none; transition: background var(--pd-quick) var(--ease-out); }
+    .pd-seg:not([data-current]):hover .pd-seg-track { background: color-mix(in srgb, var(--t1) 30%, transparent); }
+    .pd-seg-fill { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+    .pd-seg[data-past] .pd-seg-fill { transform: scaleX(1) !important; }
+    .pd-seg:not([data-current]):not([data-past]) .pd-seg-fill { transform: scaleX(0) !important; }
+    .pd-seg-tip { position: absolute; bottom: 24px; left: 0; z-index: 6; padding: 3px 8px; border-radius: 6px; background: var(--menu); box-shadow: 0 0 0 1px var(--line2), 0 6px 16px rgba(0, 0, 0, .25); color: var(--t1); font-size: 12px; line-height: 18px; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity var(--pd-quick) var(--ease-out), transform var(--pd-quick) var(--ease-out); }
+    .pd-seg:hover .pd-seg-tip, .pd-seg:has(.pd-seg-hit:focus-visible) .pd-seg-tip { opacity: 1; transform: none; }
+    .pd-seg:nth-last-child(-n + 2):not(:first-child) .pd-seg-tip { right: 0; left: auto; }
+    .pd-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; color: var(--t2); }
+    .pd-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .pd-legend kbd + kbd { margin-left: -2px; }
+    body.pd-picking [data-ponder] { cursor: help; }
+    .pd-pick-hl { outline: 2px dashed var(--accent) !important; outline-offset: 3px; border-radius: 10px; }
+    .pd-pickbar { position: fixed; left: 50%; bottom: 16px; z-index: 950; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; width: max-content; max-width: calc(100vw - 20px); padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--menu); box-shadow: var(--shadow); font-size: 13px; transform: translateX(-50%); animation: pd-rise var(--pd-enter) var(--ease-out) backwards; }
+
+    /* ---- 窄屏 */
+    @media (max-width: 860px) {
+      .app-shell { padding: 12px 12px 32px; }
+      .topbar { padding-bottom: 12px; }
+      .layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .side { top: 0; flex-direction: row; overflow-x: auto; margin: 0 -4px; padding: 4px; border-radius: 12px; scrollbar-width: none; }
+      .side::-webkit-scrollbar { display: none; }
+      .nav-item { flex: 1 0 auto; justify-content: center; height: 34px; padding: 0 12px; }
+      .sticky-head { top: 46px; }
+    }
+    @media (max-width: 540px) {
+      .brand h1 { font-size: 16px; }
+      .logo { width: 34px; height: 34px; }
+      #ponderButton .lbl-long { display: none; }
+      .stats { gap: 8px; }
+      .stat { padding: 12px; }
+      .stat-value { font-size: 22px; }
+      .stat-label { font-size: 11px; }
+      .nav-item svg { display: none; }
+      .search { flex-basis: 100%; }
+      .menu > summary svg.i { display: none; }
+      .toolbar .spacer { display: none; }
+      .row:not(.stack) { flex-wrap: wrap; }
+      .row > select { min-width: 0; width: 100%; }
+      .row input[type="number"] { width: 96px; }
+      .pd-card { padding: 2px 12px 10px; }
+      .pd-caption { font-size: 15px; line-height: 24px; }
+      .pd-legend { display: none; }
+      .menu[data-align="right"] .menu-pop, .menu-pop { min-width: 200px; }
+    }
+
+    /* ---- 从文件库样式保留的通用件 */
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; }
+    .empty { padding: 56px 20px; text-align: center; color: var(--t2); }
+    .empty strong { display: block; margin-bottom: 6px; font: 600 16px/1.3 var(--sans); color: var(--t1); }
+    .empty p { font-size: 13px; }
+    .loading { padding: 48px; text-align: center; color: var(--t2); }
+    .toast { bottom: 76px; }
+
+    /* ---- B站直播监控 */
+    .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .stat-value small { margin-left: 4px; font: 500 13px/1 var(--sans); color: var(--t2); letter-spacing: 0; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px 4px; }
+    .card-head h3 { font: 600 14px/1.3 var(--sans); }
+    .card-head .note { font-size: 12px; color: var(--t2); }
+    .live-list { display: grid; gap: 2px; padding: 6px; }
+    .live-item { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 8px 10px; border-radius: 10px; color: inherit; text-decoration: none; transition: background var(--dur-fast) var(--ease-std); }
+    .live-item:hover { background: var(--fill); }
+    .cover { position: relative; width: 96px; height: 54px; overflow: hidden; border-radius: 8px; background: var(--pv); }
+    .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cover .ph { display: grid; place-items: center; width: 100%; height: 100%; color: var(--t3); }
+    .cover .ph svg { width: 22px; height: 22px; }
+    .live-copy { min-width: 0; }
+    .live-name { display: flex; align-items: center; gap: 8px; font: 600 14px/1.3 var(--sans); }
+    .live-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .live-title { margin-top: 3px; font-size: 13px; color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .live-meta { margin-top: 3px; font-size: 12px; color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pill { display: inline-flex; align-items: center; gap: 5px; flex: none; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--fill); color: var(--t2); font: 500 12px/1 var(--sans); white-space: nowrap; }
+    .pill.live { background: color-mix(in srgb, var(--brand) 16%, transparent); color: #e0527a; }
+    .pill.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: breathe 1.6s ease-in-out infinite; }
+    .pill.round { background: var(--warn-soft); color: var(--warn); }
+    .pill.err { background: var(--err-soft); color: var(--err); }
+    .pill.off { color: var(--t3); }
+    :root[data-theme="dark"] .pill.live { color: #ff8db0; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pill.live { color: #ff8db0; } }
+    .log-list { display: grid; padding: 4px 6px 8px; }
+    .log-row { display: grid; grid-template-columns: 92px 52px minmax(0, 1fr) minmax(0, .8fr) 22px; gap: 10px; align-items: center; min-height: 36px; padding: 0 10px; border-radius: 8px; font-size: 13px; }
+    .log-row:hover { background: var(--fill); }
+    .log-time { color: var(--t2); font-variant-numeric: tabular-nums; }
+    .log-kind { font-weight: 500; }
+    .log-kind.live { color: #e0527a; } .log-kind.offline { color: var(--t2); } .log-kind.test { color: var(--warn); }
+    .ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .log-who { color: var(--t2); }
+    .ok-mark { color: var(--ok); } .bad-mark { color: var(--err); }
+    .empty.small { padding: 28px 16px; }
+
+    /* 直播间编辑 */
+    .toolbar.sticky-head { padding: 6px; }
+    .mon-list { display: grid; gap: 10px; }
+    .mon { padding: 4px 0; }
+    .mon-head { display: flex; align-items: center; gap: 12px; padding: 10px 16px 8px; }
+    .mon-head .cover { width: 64px; height: 36px; border-radius: 6px; flex: none; }
+    .mon-head .live-copy { flex: 1; }
+    .mon-head .btn-group { flex: none; }
+    .mon.disabled .mon-head .live-copy, .mon.disabled .mon-head .cover { opacity: .5; }
+    .mon.is-new { box-shadow: 0 0 0 1px var(--line), inset 3px 0 0 var(--brand); }
+    .mon.is-dirty { box-shadow: 0 0 0 1px var(--line), inset 3px 0 0 var(--warn); }
+    .mon .rows > .row { min-height: 44px; }
+    .target-wrap { display: flex; gap: 6px; width: min(420px, 60%); flex: none; }
+    .target-wrap select { flex: 1; min-width: 0; }
+    .target-wrap input { flex: 1; min-width: 0; }
+    .hint { font-size: 12px; color: var(--t2); }
+    .hint.err { color: var(--err); }
+    .add-card { padding: 14px 16px; }
+    .add-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+    .add-preview { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 8px; border-radius: 10px; background: var(--fill); }
+    .add-preview .cover { width: 80px; height: 45px; }
+    .add-target { display: grid; gap: 8px; margin-top: 12px; }
+    .add-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 12px; }
+    .add-foot label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+    .add-foot .spacer { flex: 1; }
+
+    .savebar { position: fixed; left: 50%; bottom: 16px; z-index: 900; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--menu); box-shadow: var(--shadow); font-size: 13px; transform: translate(-50%, 0); animation: pd-rise var(--pd-enter) var(--ease-out) backwards; }
+    .savebar b { font-weight: 600; }
+    .json-box { width: 100%; min-height: 220px !important; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important; white-space: pre; }
+    .spin { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 860px) {
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .log-row { grid-template-columns: 76px 40px minmax(0, 1fr) 20px; }
+      .log-row .log-target { display: none; }
+      .target-wrap { width: 100%; }
+      .mon .row:has(.target-wrap) { flex-wrap: wrap; }
+    }
+    @media (max-width: 540px) {
+      .live-item { grid-template-columns: 72px minmax(0, 1fr); }
+      .live-item > .pill { display: none; }
+      .cover { width: 72px; height: 40px; }
+      .mon-head { flex-wrap: wrap; }
+      .mon-head .btn-group { width: 100%; justify-content: flex-end; }
+      .top-actions #checkButton .lbl { display: none; }
+      .savebar { left: 12px; right: 12px; transform: none; justify-content: space-between; }
+    }
+    .toolbar.sticky-head { margin: 0 0 12px; background: var(--card); }
+    #addCard { margin-bottom: 12px; }
+    .card.toolbar.sticky-head + .card { margin-top: 0; }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar" data-ponder="header">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 64 64" role="img" aria-label="B站直播监控"><rect width="64" height="64" rx="15" fill="#1c1c20"/><path d="M21 10.5l6 6.5M43 10.5l-6 6.5" stroke="#f4f4f5" stroke-width="3.6" stroke-linecap="round"/><rect x="9" y="17" width="46" height="34" rx="8" fill="#f4f4f5"/><rect x="14" y="22" width="36" height="24" rx="4.5" fill="#2a2a30"/><path d="M28 28.2v11.6a1 1 0 0 0 1.5.86l9.6-5.8a1 1 0 0 0 0-1.72l-9.6-5.8a1 1 0 0 0-1.5.86z" fill="#fb7299"/><path d="M22 51v3.5M42 51v3.5" stroke="#c4c4cc" stroke-width="3.6" stroke-linecap="round"/><circle cx="51" cy="15" r="7.5" fill="#1c1c20"/><circle cx="51" cy="15" r="4.6" fill="#ff4d4f"/></svg>
+        <div>
+          <h1>B站直播监控</h1>
+          <div id="eyebrow" class="eyebrow" aria-live="polite"><span id="statusLabel">正在连接</span><span aria-hidden="true">·</span><span id="versionLabel">v0.3.0</span></div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="checkButton" class="btn" type="button" title="立刻检查所有直播间；状态有变化会照常推送" data-ponder="check"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg><span class="lbl">立即检查</span></button>
+        <button id="ponderButton" class="btn ghost" type="button" aria-pressed="false" title="思索：点一个板块看说明。电脑上悬停后按住 G 也可以，按住 Ctrl+G 讲解整页"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg><span>思索</span><kbd class="lbl-long">G</kbd></button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <nav class="side" aria-label="板块" data-ponder="nav">
+        <button class="nav-item" type="button" data-tab="overview" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>概览</button>
+        <button class="nav-item" type="button" data-tab="rooms"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M8.5 3.5l2.5 3M15.5 3.5L13 6.5M10.5 10.3v4.4l3.8-2.2z"/></svg>直播间<span id="navCount" class="count" hidden></span></button>
+        <button class="nav-item" type="button" data-tab="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>设置</button>
+      </nav>
+
+      <div class="content">
+        <div id="errorBox" class="error" title="点击关闭" hidden></div>
+
+        <section class="page" data-page="overview" data-ponder="overview" aria-label="概览">
+          <div class="page-head"><h2>概览</h2><span id="checkNote" class="note"></span></div>
+          <div class="stats" data-ponder="stats">
+            <div class="stat"><div class="stat-label">监控的直播间</div><div id="statRooms" class="stat-value">–</div></div>
+            <div class="stat"><div class="stat-label">正在直播</div><div id="statLive" class="stat-value">–</div></div>
+            <div class="stat"><div class="stat-label">推送绑定</div><div id="statBinds" class="stat-value">–</div></div>
+            <div class="stat"><div class="stat-label">检查间隔</div><div id="statInterval" class="stat-value">–</div></div>
+          </div>
+          <div class="card" style="margin-top:12px" data-ponder="liveList">
+            <div class="card-head"><h3>直播状态</h3><span class="note">点一项打开直播间</span></div>
+            <div id="liveList" class="live-list"><div class="loading">正在读取…</div></div>
+          </div>
+          <div class="card" data-ponder="log">
+            <div class="card-head"><h3>最近推送</h3><span id="logNote" class="note"></span></div>
+            <div id="logList" class="log-list"></div>
+          </div>
+        </section>
+
+        <section class="page" data-page="rooms" data-ponder="rooms" aria-label="直播间" hidden>
+          <div class="page-head"><h2>直播间</h2><span id="roomsNote" class="note"></span></div>
+          <div class="card toolbar sticky-head" data-ponder="roomsTools">
+            <label class="search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="roomSearch" type="search" placeholder="搜索主播、标题、房间号或群名" autocomplete="off"></label>
+            <select id="roomFilter" class="filter-select" aria-label="筛选"><option value="all">全部</option><option value="live">直播中</option><option value="on">已启用</option><option value="off">已暂停</option></select>
+            <button id="addToggle" class="btn primary" type="button" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>添加直播间</button>
+          </div>
+          <div id="addCard" class="card add-card" data-ponder="add" hidden>
+            <div class="add-grid">
+              <input id="addRoom" inputmode="numeric" placeholder="直播间号或主播 UID，例如 27045749" autocomplete="off">
+              <button id="addLookup" class="btn" type="button">查询</button>
+            </div>
+            <div id="addPreview" hidden></div>
+            <div class="add-target">
+              <div class="hint">推送到</div>
+              <div id="addTargetWrap" class="target-wrap" style="width:100%"></div>
+            </div>
+            <div class="add-foot">
+              <label><input id="addEnabled" class="switch" type="checkbox" checked>启用</label>
+              <label><input id="addAtAll" class="switch" type="checkbox">@全体成员</label>
+              <span class="spacer"></span>
+              <button id="addCancel" class="btn ghost" type="button">取消</button>
+              <button id="addConfirm" class="btn primary" type="button" disabled>加入列表</button>
+            </div>
+          </div>
+          <div id="monList" class="mon-list" data-ponder="monList"><div class="loading">正在读取…</div></div>
+        </section>
+
+        <section class="page config" data-page="settings" data-ponder="settings" aria-label="设置" hidden>
+          <div class="page-head"><h2>设置</h2></div>
+          <div class="group-title">检查与推送</div>
+          <div class="card rows" data-ponder="setMain">
+            <label class="row"><span class="row-label">检查间隔<small>分钟，所有直播间共用</small></span><input id="setInterval" type="number" min="1" max="1440" step="1"></label>
+            <label class="row"><span class="row-label">下播通知<small>开播一定会推送</small></span><input id="setOffline" class="switch" type="checkbox"></label>
+            <label class="row"><span class="row-label">附带封面<small>失败时自动改发纯文字</small></span><input id="setCover" class="switch" type="checkbox"></label>
+          </div>
+          <div class="group-title">高级</div>
+          <div class="card rows" data-ponder="setJson">
+            <div class="row stack">
+              <span class="row-label">绑定 JSON<small>和 AstrBot 插件配置里的 monitors_json 同一份</small></span>
+              <textarea id="jsonBox" class="json-box" spellcheck="false"></textarea>
+              <div class="btn-group"><button id="jsonApply" class="btn" type="button">按 JSON 更新列表</button><button id="jsonCopy" class="btn ghost" type="button">复制</button><span id="jsonHint" class="hint"></span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <div id="saveBar" class="savebar" data-ponder="save" hidden><span><b id="saveCount"></b> 处修改未保存</span><button id="revertButton" class="btn ghost" type="button">撤销</button><button id="saveButton" class="btn primary" type="button">保存</button></div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/api/plugin/page/bridge-sdk.js"></script>
+  <script>
+    /* 内置桥接兜底（与姓名文件查找器相同）：若 bridge-sdk.js 因 Cloudflare Access 等原因加载失败，使用 AstrBot 4.29 同协议的内置副本 */
+    if (!window.AstrBotPluginPage) {
+(function attachAstrBotPluginPageBridge() {
+  const CHANNEL = "astrbot-plugin-page";
+  const SELF_ORIGIN = window.location.origin;
+  const pendingRequests = new Map();
+  const sseHandlers = new Map();
+  const contextHandlers = new Set();
+  let requestCounter = 0;
+  let subscriptionCounter = 0;
+  let context = null;
+  let parentOrigin = null;
+  let resolveReady;
+  const readyPromise = new Promise((resolve) => {
+    resolveReady = resolve;
+  });
+
+  function getTargetOrigin() {
+    if (
+      typeof parentOrigin === "string" &&
+      parentOrigin &&
+      parentOrigin !== "null"
+    ) {
+      return parentOrigin;
+    }
+    if (SELF_ORIGIN !== "null") {
+      return SELF_ORIGIN;
+    }
+    return "*";
+  }
+
+  function isAllowedParentOrigin(origin) {
+    if (typeof origin !== "string" || !origin) {
+      return false;
+    }
+    if (parentOrigin) {
+      return origin === parentOrigin;
+    }
+    if (SELF_ORIGIN === "null") {
+      return true;
+    }
+    return origin === SELF_ORIGIN;
+  }
+
+  function send(kind, payload, transfer) {
+    window.parent.postMessage(
+      {
+        channel: CHANNEL,
+        kind,
+        ...(payload || {}),
+      },
+      getTargetOrigin(),
+      transfer || [],
+    );
+  }
+
+  function makeRequest(action, payload, transfer) {
+    return new Promise((resolve, reject) => {
+      requestCounter += 1;
+      const requestId = `plugin_req_${requestCounter}`;
+      pendingRequests.set(requestId, { resolve, reject });
+      send(
+        "request",
+        {
+          requestId,
+          action,
+          ...(payload || {}),
+        },
+        transfer,
+      );
+    });
+  }
+
+  function parseMaybeJson(value) {
+    if (typeof value !== "string") {
+      return value;
+    }
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
+  }
+
+  function getByPath(source, key) {
+    if (!source || typeof source !== "object" || !key) {
+      return undefined;
+    }
+
+    return String(key)
+      .split(".")
+      .reduce((current, part) => {
+        if (!current || typeof current !== "object" || !(part in current)) {
+          return undefined;
+        }
+        return current[part];
+      }, source);
+  }
+
+  function translate(key, fallback) {
+    const locale = context?.locale;
+    const messages = context?.i18n;
+    const locales = [locale, "zh-CN", "en-US"].filter(Boolean);
+    let value;
+    for (const candidateLocale of locales) {
+      value = getByPath(messages?.[candidateLocale], key);
+      if (value !== undefined && value !== null) {
+        break;
+      }
+    }
+    if (value === undefined || value === null) {
+      return fallback || "";
+    }
+    return typeof value === "string" ? value : String(value);
+  }
+
+  function notifyContextHandlers() {
+    contextHandlers.forEach((handler) => {
+      try {
+        handler(context);
+      } catch (error) {
+        console.error("AstrBotPluginPage context handler failed:", error);
+      }
+    });
+  }
+
+  function applyContext(nextContext) {
+    if (!nextContext || typeof nextContext !== "object") {
+      return;
+    }
+    context = {
+      ...(context || {}),
+      ...nextContext,
+    };
+    if (typeof nextContext.isDark === "boolean") {
+      document.documentElement.setAttribute(
+        "data-theme",
+        nextContext.isDark ? "dark" : "light",
+      );
+    }
+    if (resolveReady) {
+      resolveReady(context);
+      resolveReady = null;
+    }
+    notifyContextHandlers();
+  }
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) {
+      return;
+    }
+    if (!isAllowedParentOrigin(event.origin)) {
+      return;
+    }
+    if (!parentOrigin) {
+      parentOrigin = event.origin;
+    }
+
+    const message = event.data;
+    if (!message || message.channel !== CHANNEL) {
+      return;
+    }
+
+    if (message.kind === "context") {
+      applyContext(message.context);
+      return;
+    }
+
+    if (message.kind === "response") {
+      const pending = pendingRequests.get(message.requestId);
+      if (!pending) {
+        return;
+      }
+      pendingRequests.delete(message.requestId);
+      if (message.ok) {
+        pending.resolve(message.data);
+      } else {
+        pending.reject(
+          new Error(message.error || "Plugin bridge request failed."),
+        );
+      }
+      return;
+    }
+
+    if (message.kind === "sse_message") {
+      const handlers = sseHandlers.get(message.subscriptionId);
+      if (handlers?.onMessage) {
+        handlers.onMessage({
+          raw: message.data,
+          parsed: parseMaybeJson(message.data),
+          eventType: message.eventType || "message",
+          lastEventId: message.lastEventId,
+        });
+      }
+      return;
+    }
+
+    if (message.kind === "sse_state") {
+      const handlers = sseHandlers.get(message.subscriptionId);
+      if (message.state === "open" && handlers?.onOpen) {
+        handlers.onOpen();
+      }
+      if (message.state === "error" && handlers?.onError) {
+        handlers.onError();
+      }
+    }
+  });
+
+  window.AstrBotPluginView = {
+    ready() {
+      return readyPromise;
+    },
+    getContext() {
+      return context;
+    },
+    getLocale() {
+      return context?.locale || "zh-CN";
+    },
+    getI18n() {
+      return context?.i18n || {};
+    },
+    t(key, fallback) {
+      return translate(key, fallback);
+    },
+    onContext(handler) {
+      if (typeof handler !== "function") {
+        return () => {};
+      }
+      contextHandlers.add(handler);
+      if (context) {
+        handler(context);
+      }
+      return () => {
+        contextHandlers.delete(handler);
+      };
+    },
+    __setInitialContext(nextContext) {
+      applyContext(nextContext);
+    },
+    apiGet(endpoint, params) {
+      return makeRequest("api:get", { endpoint, params });
+    },
+    apiPost(endpoint, body) {
+      return makeRequest("api:post", { endpoint, body });
+    },
+    async upload(endpoint, file) {
+      if (!file || typeof file.arrayBuffer !== "function") {
+        throw new Error("Missing uploaded file payload.");
+      }
+      const fileBuffer = await file.arrayBuffer();
+      return makeRequest(
+        "files:upload",
+        {
+          endpoint,
+          fileName: file?.name || "upload.bin",
+          fileType: file?.type || "application/octet-stream",
+          fileLastModified:
+            typeof file?.lastModified === "number" ? file.lastModified : null,
+          fileBuffer,
+        },
+        [fileBuffer],
+      );
+    },
+    download(endpoint, params, filename) {
+      return makeRequest("files:download", { endpoint, params, filename });
+    },
+    async subscribeSSE(endpoint, handlers, params) {
+      subscriptionCounter += 1;
+      const subscriptionId = `plugin_sse_${subscriptionCounter}`;
+      sseHandlers.set(subscriptionId, handlers || {});
+      try {
+        await makeRequest("sse:subscribe", {
+          endpoint,
+          params,
+          subscriptionId,
+        });
+        return subscriptionId;
+      } catch (error) {
+        sseHandlers.delete(subscriptionId);
+        throw error;
+      }
+    },
+    async unsubscribeSSE(subscriptionId) {
+      sseHandlers.delete(subscriptionId);
+      return makeRequest("sse:unsubscribe", { subscriptionId });
+    },
+  };
+
+  // "Views" is the preferred naming; AstrBotPluginPage stays as an alias.
+  window.AstrBotPluginPage = window.AstrBotPluginView;
+
+  window.AstrBotPluginView.__setInitialContext({"pluginName":"bilibili_live_monitor","pageName":"live-monitor","locale":"zh-CN"});
+  send("ready");
+})();
+    }
+  </script>
+
+  <script>
+    /* B站直播监控 0.3.0：数据读写 + 界面 */
+    (() => {
+      const $ = id => document.getElementById(id);
+      const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const store = { get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} } };
+      const bridge = () => window.AstrBotPluginView || window.AstrBotPluginPage || null;
+      const api = {
+        async get(ep, params) { const b = bridge(); if (!b) throw new Error('插件桥接未就绪'); return b.apiGet(ep, params || {}); },
+        async post(ep, body) { const b = bridge(); if (!b) throw new Error('插件桥接未就绪'); return b.apiPost(ep, body || {}); }
+      };
+      const TV = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6.5" width="17" height="12" rx="2.5"/><path d="M8.5 3.5l2.5 3M15.5 3.5L13 6.5"/></svg>';
+
+      let state = null;           // 服务器状态
+      let targets = { groups: [], friends: [], platform_id: 'aiocqhttp', error: '' };
+      let draft = null;           // 正在编辑的设置
+      let saved = '';             // 上次保存时的快照
+      let uid = 0;
+      let addRoomInfo = null;
+
+      /* ---------- 工具 ---------- */
+      function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 2600); }
+      function showError(text) { const box = $('errorBox'); box.textContent = text; box.hidden = !text; }
+      $('errorBox').addEventListener('click', () => { $('errorBox').hidden = true; });
+      const pad = n => String(n).padStart(2, '0');
+      function fmtTime(sec, withDate) {
+        if (!sec) return '';
+        const d = new Date(sec * 1000); const now = new Date();
+        const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        if (!withDate && d.toDateString() === now.toDateString()) return hm;
+        return `${d.getMonth() + 1}-${d.getDate()} ${hm}`;
+      }
+      function sinceText(liveTime) {
+        if (!liveTime || liveTime.startsWith('0000')) return '';
+        const t = Date.parse(liveTime.replace(' ', 'T') + '+08:00'); if (!t) return '';
+        const min = Math.max(0, Math.round((Date.now() - t) / 60000));
+        return min < 60 ? `已播 ${min} 分钟` : `已播 ${Math.floor(min / 60)} 小时 ${min % 60} 分`;
+      }
+      function parseSession(s) {
+        const parts = String(s || '').split(':');
+        if (parts.length < 3) return { platform: '', type: '', id: String(s || ''), target: String(s || '') };
+        const id = parts.slice(2).join(':');
+        return { platform: parts[0], type: parts[1], id, target: id.split('_').pop() };
+      }
+      const keyOf = s => { const p = parseSession(s); return `${p.type}|${p.target}`; };
+      function targetName(s) {
+        const p = parseSession(s);
+        if (p.type === 'GroupMessage') { const g = targets.groups.find(x => x.id === p.target); return g ? `${g.name || '群'}（${p.target}）` : `群 ${p.target}`; }
+        if (p.type === 'FriendMessage') { const f = targets.friends.find(x => x.id === p.target); return f ? `私聊 ${f.name || p.target}` : `私聊 ${p.target}`; }
+        return s || '未设置';
+      }
+      function roomOf(id) { return (state && state.rooms && state.rooms[id]) || null; }
+      function statusPill(room) {
+        if (!room) return '<span class="pill off">未检查</span>';
+        if (room.error && room.live_status == null) return '<span class="pill err">查询失败</span>';
+        if (room.live_status === 1) return '<span class="pill live">直播中</span>';
+        if (room.live_status === 2) return '<span class="pill round">轮播</span>';
+        return '<span class="pill off">未开播</span>';
+      }
+      function coverHtml(room) {
+        return `<span class="cover">${room && room.cover ? `<img src="${esc(room.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ph">${TV}</span>`}</span>`;
+      }
+
+      /* ---------- 草稿 ---------- */
+      function fromState(s) {
+        return {
+          check_interval_minutes: s.check_interval_minutes,
+          notify_offline: !!s.notify_offline,
+          send_cover: !!s.send_cover,
+          monitors: s.monitors.map(m => ({ _id: ++uid, room_id: m.room_id, target_session: m.target_session, enabled: !!m.enabled, notify_at_all: !!m.notify_at_all }))
+        };
+      }
+      const pure = d => JSON.stringify({ i: Number(d.check_interval_minutes), o: !!d.notify_offline, c: !!d.send_cover, m: d.monitors.map(m => [String(m.room_id), m.target_session, !!m.enabled, !!m.notify_at_all]) });
+      function changeCount() {
+        if (!draft || !state) return 0;
+        const base = JSON.parse(saved); const cur = JSON.parse(pure(draft));
+        let n = 0;
+        if (base.i !== cur.i) n++; if (base.o !== cur.o) n++; if (base.c !== cur.c) n++;
+        const b = base.m.map(x => JSON.stringify(x)); const c = cur.m.map(x => JSON.stringify(x));
+        c.forEach(x => { if (!b.includes(x)) n++; }); b.forEach(x => { if (!c.includes(x)) n++; });
+        return n;
+      }
+      const isDirty = () => !!draft && pure(draft) !== saved;
+      function syncDirty() {
+        const n = changeCount();
+        $('saveBar').hidden = !n;
+        $('saveCount').textContent = n;
+        if (document.activeElement !== $('jsonBox')) $('jsonBox').value = monitorsJson();
+      }
+      function monitorsJson() {
+        if (!draft) return '';
+        return JSON.stringify(draft.monitors.map(m => ({ room_id: String(m.room_id), target_session: m.target_session, enabled: !!m.enabled, notify_at_all: !!m.notify_at_all })), null, 2);
+      }
+
+      /* ---------- 读取 ---------- */
+      async function load(force) {
+        try {
+          const s = await api.get('state');
+          state = s;
+          if (!draft || force || !isDirty()) { draft = fromState(s); saved = pure(draft); }
+          showError('');
+          if (force) { renderAll(); return; }
+          renderHeader(); renderOverview();
+          const busy = document.activeElement && ($('monList').contains(document.activeElement) || $('addCard').contains(document.activeElement));
+          if (!busy) renderRooms();
+          syncDirty();
+        } catch (e) { showError(`读取失败：${e.message || e}`); $('statusLabel').textContent = '连接失败'; $('eyebrow').className = 'eyebrow offline'; }
+      }
+      async function loadTargets() {
+        try { targets = Object.assign({ groups: [], friends: [] }, await api.get('targets')); } catch (e) { targets.error = e.message || String(e); }
+        renderAll();
+      }
+
+      /* ---------- 渲染 ---------- */
+      function renderAll() { if (!state) return; renderHeader(); renderOverview(); renderRooms(); renderSettings(); syncDirty(); }
+      function renderHeader() {
+        const eb = $('eyebrow'); $('versionLabel').textContent = `v${state.version}`;
+        const active = state.monitors.filter(m => m.enabled).length;
+        if (state.checking) { eb.className = 'eyebrow online'; $('statusLabel').textContent = '正在检查'; }
+        else if (!state.monitors.length) { eb.className = 'eyebrow paused'; $('statusLabel').textContent = '还没有绑定直播间'; }
+        else if (!active) { eb.className = 'eyebrow paused'; $('statusLabel').textContent = '全部已暂停'; }
+        else { eb.className = 'eyebrow online'; $('statusLabel').textContent = state.next_check_at ? `监控中 · 下次 ${fmtTime(state.next_check_at)}` : '监控中'; }
+        $('checkNote').textContent = state.last_check_at ? `上次检查 ${fmtTime(state.last_check_at)}` : '';
+      }
+      function uniqueRooms() {
+        const map = new Map();
+        state.monitors.forEach(m => { const r = map.get(m.room_id) || { id: m.room_id, binds: [], on: false }; r.binds.push(m); r.on = r.on || m.enabled; map.set(m.room_id, r); });
+        return [...map.values()];
+      }
+      function renderOverview() {
+        const rooms = uniqueRooms();
+        const live = rooms.filter(r => (roomOf(r.id) || {}).live_status === 1);
+        $('statRooms').textContent = rooms.length;
+        $('statLive').textContent = live.length;
+        $('statBinds').textContent = state.monitors.length;
+        $('statInterval').innerHTML = `${state.check_interval_minutes}<small>分钟</small>`;
+        const nc = $('navCount'); nc.textContent = state.monitors.length; nc.hidden = !state.monitors.length;
+        const order = r => { const x = roomOf(r.id) || {}; return x.live_status === 1 ? 0 : r.on ? 1 : 2; };
+        rooms.sort((a, b) => order(a) - order(b));
+        $('liveList').innerHTML = rooms.length ? rooms.map(r => {
+          const x = roomOf(r.id) || {};
+          const area = [x.parent_area_name, x.area_name].filter(Boolean).join(' / ');
+          const meta = [x.live_status === 1 ? sinceText(x.live_time) : '', area, `推送到 ${r.binds.map(b => targetName(b.target_session)).join('、')}`, r.on ? '' : '已暂停'].filter(Boolean).join(' · ');
+          return `<a class="live-item" href="https://live.bilibili.com/${esc(r.id)}" target="_blank" rel="noopener">${coverHtml(x)}<span class="live-copy"><span class="live-name"><span>${esc(x.uname || '房间 ' + r.id)}</span></span><span class="live-title">${esc(x.error && !x.title ? x.error : (x.title || '—'))}</span><span class="live-meta">${esc(meta)}</span></span>${statusPill(x.title || x.live_status != null ? x : null)}</a>`;
+        }).join('') : '<div class="empty small"><strong>还没有直播间</strong><p>到「直播间」里添加一个，或在群里发送 /bili_live_bind 房间号。</p></div>';
+        const log = state.log || [];
+        $('logNote').textContent = log.length ? `最近 ${log.length} 条` : '';
+        const KIND = { live: '开播', offline: '下播', test: '测试' };
+        $('logList').innerHTML = log.length ? log.slice(0, 12).map(e => `<div class="log-row"><span class="log-time">${esc(fmtTime(e.at))}</span><span class="log-kind ${esc(e.kind)}">${KIND[e.kind] || esc(e.kind)}</span><span class="ellipsis" title="${esc(e.title)}">${esc(e.uname || e.room_id)}<span class="log-who"> · ${esc(e.title)}</span></span><span class="ellipsis log-who log-target">${esc(targetName(e.target))}</span><span class="${e.ok ? 'ok-mark' : 'bad-mark'}" title="${e.ok ? '已送达' : '发送失败'}">${e.ok ? '✓' : '✕'}</span></div>`).join('') : '<div class="empty small"><p>开播、下播和测试推送会记录在这里。</p></div>';
+      }
+      function targetControl(value, onChange, idBase) {
+        const wrap = document.createElement('div'); wrap.className = 'target-wrap';
+        const has = targets.groups.length || targets.friends.length;
+        const pid = targets.platform_id || (state && state.qq_platform_id) || 'aiocqhttp';
+        const input = document.createElement('input'); input.placeholder = '完整会话 ID，或直接填群号'; input.value = value || ''; input.setAttribute('aria-label', '推送目标');
+        input.addEventListener('change', () => onChange(input.value.trim()));
+        if (!has) { wrap.appendChild(input); return wrap; }
+        const sel = document.createElement('select'); sel.setAttribute('aria-label', '推送目标');
+        const cur = value ? keyOf(value) : '';
+        let matched = false;
+        const opt = (val, label, key) => { const sameAsCur = key === cur && value; if (sameAsCur) matched = true; return `<option value="${esc(sameAsCur ? value : val)}"${sameAsCur ? ' selected' : ''}>${esc(label)}</option>`; };
+        let html = value ? '' : '<option value="" selected>选择群或好友…</option>';
+        if (targets.groups.length) html += `<optgroup label="群聊">${targets.groups.map(g => opt(`${pid}:GroupMessage:${g.id}`, `${g.name || '群'}（${g.id}）`, `GroupMessage|${g.id}`)).join('')}</optgroup>`;
+        if (targets.friends.length) html += `<optgroup label="私聊">${targets.friends.map(f => opt(`${pid}:FriendMessage:${f.id}`, `${f.name || f.id}（${f.id}）`, `FriendMessage|${f.id}`)).join('')}</optgroup>`;
+        if (value && !matched) html = `<option value="${esc(value)}" selected>${esc(targetName(value))}</option>` + html;
+        html += '<option value="__custom">手动填写会话 ID…</option>';
+        sel.innerHTML = html;
+        input.hidden = true;
+        sel.addEventListener('change', () => { if (sel.value === '__custom') { input.hidden = false; input.focus(); return; } input.hidden = true; onChange(sel.value); });
+        wrap.append(sel, input);
+        return wrap;
+      }
+      function matchesSearch(m) {
+        const q = $('roomSearch').value.trim().toLowerCase();
+        const f = $('roomFilter').value; const x = roomOf(m.room_id) || {};
+        if (f === 'live' && x.live_status !== 1) return false;
+        if (f === 'on' && !m.enabled) return false;
+        if (f === 'off' && m.enabled) return false;
+        if (!q) return true;
+        return [m.room_id, x.uname, x.title, x.area_name, x.parent_area_name, targetName(m.target_session), m.target_session].some(v => String(v || '').toLowerCase().includes(q));
+      }
+      function renderRooms() {
+        if (!draft) return;
+        const savedSet = new Set(JSON.parse(saved).m.map(x => JSON.stringify(x)));
+        const savedKeys = new Set(JSON.parse(saved).m.map(x => `${x[0]}|${x[1]}`));
+        const list = draft.monitors.filter(matchesSearch);
+        $('roomsNote').textContent = draft.monitors.length ? `共 ${draft.monitors.length} 条绑定${list.length !== draft.monitors.length ? `，显示 ${list.length} 条` : ''}` : '';
+        const box = $('monList'); box.innerHTML = '';
+        if (!draft.monitors.length) { box.innerHTML = '<div class="card empty"><strong>还没有绑定</strong><p>点「添加直播间」，输入房间号，选一个群就行。</p></div>'; return; }
+        if (!list.length) { box.innerHTML = '<div class="card empty small"><p>没有符合条件的直播间。</p></div>'; return; }
+        list.forEach(m => {
+          const x = roomOf(m.room_id) || {};
+          const sig = JSON.stringify([String(m.room_id), m.target_session, !!m.enabled, !!m.notify_at_all]);
+          const isNew = !savedKeys.has(`${m.room_id}|${m.target_session}`) && !savedSet.has(sig);
+          const card = document.createElement('div');
+          card.className = `card mon${m.enabled ? '' : ' disabled'}${isNew ? ' is-new' : !savedSet.has(sig) ? ' is-dirty' : ''}`;
+          card.dataset.id = m._id;
+          card.innerHTML = `<div class="mon-head">${coverHtml(x)}<span class="live-copy"><span class="live-name"><span>${esc(x.uname || '房间 ' + m.room_id)}</span>${statusPill(x.title || x.live_status != null ? x : null)}</span><span class="live-meta">房间 ${esc(m.room_id)}${x.title ? ' · ' + esc(x.title) : ''}</span></span><div class="btn-group"><button class="btn" type="button" data-act="test" title="立刻向这个目标发送一条测试推送">测试推送</button><button class="btn danger" type="button" data-act="del" data-label="删除"><span class="lbl">删除</span></button></div></div>
+            <div class="rows"><div class="row"><span class="row-label">推送到</span><span class="slot"></span></div>
+            <label class="row"><span class="row-label">启用<small>暂停后不检查也不推送</small></span><input class="switch" type="checkbox" data-k="enabled"${m.enabled ? ' checked' : ''}></label>
+            <label class="row"><span class="row-label">@全体成员<small>需要机器人是群管理</small></span><input class="switch" type="checkbox" data-k="notify_at_all"${m.notify_at_all ? ' checked' : ''}></label></div>`;
+          card.querySelector('.slot').replaceWith(targetControl(m.target_session, v => { m.target_session = v; renderRooms(); syncDirty(); }));
+          card.querySelectorAll('input[data-k]').forEach(inp => inp.addEventListener('change', () => { m[inp.dataset.k] = inp.checked; renderRooms(); syncDirty(); }));
+          card.querySelector('[data-act="test"]').addEventListener('click', ev => sendTest(m, ev.currentTarget));
+          box.appendChild(card);
+        });
+      }
+      function renderSettings() {
+        if (!draft) return;
+        if (document.activeElement !== $('setInterval')) $('setInterval').value = draft.check_interval_minutes;
+        $('setOffline').checked = !!draft.notify_offline;
+        $('setCover').checked = !!draft.send_cover;
+      }
+
+      /* ---------- 操作 ---------- */
+      $('roomSearch').addEventListener('input', renderRooms);
+      $('roomFilter').addEventListener('change', renderRooms);
+      $('setInterval').addEventListener('input', () => { const v = parseInt($('setInterval').value, 10); if (v >= 1 && v <= 1440) { draft.check_interval_minutes = v; syncDirty(); } });
+      $('setOffline').addEventListener('change', () => { draft.notify_offline = $('setOffline').checked; syncDirty(); });
+      $('setCover').addEventListener('change', () => { draft.send_cover = $('setCover').checked; syncDirty(); });
+      $('jsonCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('jsonBox').value); toast('已复制'); } catch (_) { $('jsonBox').select(); toast('已选中，按 Ctrl+C 复制'); } });
+      $('jsonApply').addEventListener('click', () => {
+        const hint = $('jsonHint');
+        try {
+          const arr = JSON.parse($('jsonBox').value || '[]');
+          if (!Array.isArray(arr)) throw new Error('最外层必须是 [ ] 列表');
+          const next = arr.map((it, i) => {
+            if (!it || typeof it !== 'object') throw new Error(`第 ${i + 1} 项不是对象`);
+            const room = String(it.room_id || '').trim(); const t = String(it.target_session || '').trim();
+            if (!/^\d+$/.test(room)) throw new Error(`第 ${i + 1} 项 room_id 不是数字`);
+            if (!t) throw new Error(`第 ${i + 1} 项缺少 target_session`);
+            return { _id: ++uid, room_id: room, target_session: /^\d+$/.test(t) ? `${targets.platform_id || 'aiocqhttp'}:GroupMessage:${t}` : t, enabled: it.enabled !== false, notify_at_all: !!it.notify_at_all };
+          });
+          draft.monitors = next; hint.className = 'hint'; hint.textContent = `已载入 ${next.length} 条，记得保存`; renderRooms(); syncDirty();
+        } catch (e) { hint.className = 'hint err'; hint.textContent = `JSON 有误：${e.message}`; }
+      });
+
+      // 删除：3 秒内再点一次确认
+      document.addEventListener('click', ev => {
+        const btn = ev.target.closest && ev.target.closest('[data-act="del"]'); if (!btn) return;
+        const card = btn.closest('.mon'); const id = Number(card.dataset.id);
+        if (!btn.classList.contains('armed')) { btn.classList.add('armed'); btn.querySelector('.lbl').textContent = '再点一次'; clearTimeout(btn._t); btn._t = setTimeout(() => { btn.classList.remove('armed'); btn.querySelector('.lbl').textContent = '删除'; }, 3000); return; }
+        draft.monitors = draft.monitors.filter(m => m._id !== id); renderRooms(); syncDirty(); toast('已从列表移除，保存后生效');
+      });
+
+      async function sendTest(m, btn) {
+        if (!m.target_session) { toast('先选一个推送目标'); return; }
+        btn.disabled = true; const old = btn.textContent; btn.textContent = '发送中…';
+        try { const r = await api.post('test', { room_id: m.room_id, target_session: m.target_session, notify_at_all: m.notify_at_all }); if (r && r.state) { state.log = r.state.log; state.rooms = Object.assign(state.rooms, r.state.rooms); renderOverview(); } toast('测试推送已发出'); }
+        catch (e) { toast(e.message || '测试推送失败'); }
+        finally { btn.disabled = false; btn.textContent = old; }
+      }
+
+      $('saveButton').addEventListener('click', async () => {
+        const btn = $('saveButton'); btn.disabled = true; btn.textContent = '保存中…';
+        try {
+          const s = await api.post('save', { check_interval_minutes: Number(draft.check_interval_minutes), notify_offline: !!draft.notify_offline, send_cover: !!draft.send_cover, monitors: draft.monitors.map(m => ({ room_id: String(m.room_id), target_session: m.target_session, enabled: !!m.enabled, notify_at_all: !!m.notify_at_all })) });
+          state = s; draft = fromState(s); saved = pure(draft); renderAll(); toast('已保存，立即生效');
+        } catch (e) { toast(e.message || '保存失败'); showError(`保存失败：${e.message || e}`); }
+        finally { btn.disabled = false; btn.textContent = '保存'; }
+      });
+      $('revertButton').addEventListener('click', () => { draft = fromState(state); saved = pure(draft); renderAll(); toast('已撤销修改'); });
+
+      $('checkButton').addEventListener('click', async () => {
+        const btn = $('checkButton'); const svg = btn.querySelector('svg'); btn.disabled = true; svg.classList.add('spin');
+        try { const s = await api.post('check', {}); state = s; if (!isDirty()) { draft = fromState(s); saved = pure(draft); } renderAll(); toast('检查完成'); }
+        catch (e) { toast(e.message || '检查失败'); }
+        finally { btn.disabled = false; svg.classList.remove('spin'); }
+      });
+
+      // 添加
+      let addTarget = '';
+      function openAdd(open) {
+        $('addCard').hidden = !open; $('addToggle').setAttribute('aria-expanded', String(open));
+        if (open) { addRoomInfo = null; $('addRoom').value = ''; $('addPreview').hidden = true; $('addAtAll').checked = false; $('addEnabled').checked = true; addTarget = ''; renderAddTarget(); syncAdd(); setTimeout(() => $('addRoom').focus(), 30); }
+      }
+      function renderAddTarget() { const wrap = $('addTargetWrap'); wrap.innerHTML = ''; const ctl = targetControl(addTarget, v => { addTarget = v; syncAdd(); }); ctl.style.width = '100%'; wrap.replaceWith(Object.assign(ctl, { id: 'addTargetWrap' })); }
+      function syncAdd() { $('addConfirm').disabled = !(addRoomInfo && addTarget); }
+      $('addToggle').addEventListener('click', () => openAdd($('addCard').hidden));
+      $('addCancel').addEventListener('click', () => openAdd(false));
+      $('addRoom').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('addLookup').click(); } });
+      $('addRoom').addEventListener('input', () => { addRoomInfo = null; $('addPreview').hidden = true; syncAdd(); });
+      $('addLookup').addEventListener('click', async () => {
+        const id = $('addRoom').value.trim(); const pv = $('addPreview');
+        if (!/^\d+$/.test(id)) { toast('请输入数字房间号或 UID'); return; }
+        $('addLookup').disabled = true; $('addLookup').textContent = '查询中…';
+        try {
+          const r = await api.get('room', { room_id: id }); addRoomInfo = r.room;
+          state.rooms[String(addRoomInfo.room_id)] = addRoomInfo;
+          pv.className = 'add-preview'; pv.innerHTML = `${coverHtml(addRoomInfo)}<span class="live-copy"><span class="live-name"><span>${esc(addRoomInfo.uname)}</span>${statusPill(addRoomInfo)}</span><span class="live-meta">房间 ${esc(addRoomInfo.room_id)} · ${esc(addRoomInfo.title)}</span></span>`; pv.hidden = false;
+        } catch (e) { addRoomInfo = null; pv.className = 'hint err'; pv.textContent = e.message || '查询失败'; pv.hidden = false; }
+        finally { $('addLookup').disabled = false; $('addLookup').textContent = '查询'; syncAdd(); }
+      });
+      $('addConfirm').addEventListener('click', () => {
+        const room = String(addRoomInfo.room_id);
+        if (draft.monitors.some(m => String(m.room_id) === room && keyOf(m.target_session) === keyOf(addTarget))) { toast('这个直播间已经推送到这里了'); return; }
+        draft.monitors.unshift({ _id: ++uid, room_id: room, target_session: addTarget, enabled: $('addEnabled').checked, notify_at_all: $('addAtAll').checked });
+        openAdd(false); renderRooms(); syncDirty(); toast('已加入列表，点保存生效');
+      });
+
+      window.addEventListener('beforeunload', ev => { if (isDirty()) { ev.preventDefault(); ev.returnValue = ''; } });
+
+      async function start() {
+        const b = bridge();
+        if (b && b.ready) { try { await Promise.race([b.ready(), new Promise(r => setTimeout(r, 4000))]); } catch (_) {} }
+        await load(true);
+        loadTargets();
+        setInterval(() => { if (!document.hidden) load(false); }, 60000);
+      }
+      window.__blm = { get state() { return state; }, get draft() { return draft; }, load, renderAll };
+      start();
+    })();
+  </script>
+  <script>
+    /* 板块导航 + 思索（Ponder，按住 G），沿用姓名文件查找器 1.14.0 的交互 */
+    (() => {
+      const $ = id => document.getElementById(id);
+      const store = { get(key) { try { return localStorage.getItem(key); } catch (_) { return null; } }, set(key, value) { try { localStorage.setItem(key, value); } catch (_) {} } };
+      const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+      const MOD = isMac ? '⌘' : 'Ctrl';
+      const TABS = ['overview', 'rooms', 'settings'];
+      let currentTab = TABS.includes(store.get('blm-tab')) ? store.get('blm-tab') : 'overview';
+      const currentSub = '';
+      const showSub = () => {};
+      const menus = [];
+      function showTab(name, remember = true) {
+        if (!TABS.includes(name)) return;
+        currentTab = name;
+        document.querySelectorAll('[data-page]').forEach(page => { page.hidden = page.dataset.page !== name; });
+        document.querySelectorAll('.nav-item[data-tab]').forEach(item => { if (item.dataset.tab === name) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current'); });
+        if (remember) store.set('blm-tab', name);
+      }
+      document.querySelectorAll('.nav-item[data-tab]').forEach(item => item.addEventListener('click', () => showTab(item.dataset.tab)));
+      showTab(currentTab, false);
+
+      /* ---------- 思索讲解内容 ---------- */
+      const PONDER = {
+        page: { name: '整页', chapters: [
+          { t: '这是什么', at: '[data-ponder="header"]', x: '这个面板管理 B 站开播提醒：盯着你绑定的直播间，开播或下播时把封面、标题和链接推送到指定的 QQ 群或私聊。' },
+          { t: '三个板块', at: '[data-ponder="nav"]', x: '概览看谁在直播和最近推送了什么；直播间里添加、修改、删除绑定；设置里调检查间隔和推送方式。' },
+          { t: '直播状态', go: 'overview', at: '[data-ponder="liveList"]', x: '每个直播间一行，直播中的排在最前，显示主播、标题、分区、已播多久和推送到哪些群。点一下打开直播间。' },
+          { t: '编辑绑定', go: 'rooms', at: '[data-ponder="monList"]', x: '每条绑定是「一个直播间 → 一个群或好友」。同一个直播间可以推到多个群，每条都能单独暂停、@全体或发测试推送。' },
+          { t: '保存', go: 'rooms', at: '[data-ponder="rooms"]', x: '改动先留在面板里，底部会出现「保存」条，点保存后马上生效，不用重启 AstrBot。' },
+          { t: '思索', at: '#ponderButton', x: `想了解某一块，把鼠标停在上面按住 G；按住 ${MOD}+G 讲解整页。手机上点“思索”，再点想看的板块。` }
+        ] },
+        header: { name: '顶栏', chapters: [
+          { t: '运行状态', at: '#eyebrow', x: '绿点表示正在监控，后面是下次检查的时间；黄点表示还没绑定或全部暂停；红点表示面板连不上插件。' },
+          { t: '立即检查', at: '#checkButton', x: '不等下一轮，马上把所有直播间查一遍。状态真的变了会照常推送，不会重复。' }
+        ] },
+        check: { name: '立即检查', chapters: [
+          { t: '立即检查', x: '马上查一遍所有直播间，更新概览里的状态。检查中发现开播或下播，会像平时一样推送。' }
+        ] },
+        nav: { name: '板块', chapters: [
+          { t: '板块', x: '概览、直播间、设置三个板块。直播间旁边的数字是绑定条数。手机上板块在顶部横排。' }
+        ] },
+        overview: { name: '概览', chapters: [
+          { t: '统计', at: '[data-ponder="stats"]', x: '监控的直播间按房间号去重；推送绑定是「直播间 → 群」的条数，一个房间推三个群就算三条。' },
+          { t: '直播状态', at: '[data-ponder="liveList"]', x: '状态来自最近一次检查。粉色「直播中」会显示已经播了多久，「轮播」表示主播没在播、直播间在放录像。' },
+          { t: '最近推送', at: '[data-ponder="log"]', x: '最近的开播、下播和测试推送，✓ 是送达，✕ 是发送失败。失败多半是机器人掉线或不在那个群。' }
+        ] },
+        stats: { name: '统计', chapters: [
+          { t: '统计', x: '直播间按房间号去重；推送绑定按条数算；检查间隔在设置里改。' }
+        ] },
+        liveList: { name: '直播状态', chapters: [
+          { t: '直播状态', x: '直播中的排最前，其次是启用的，暂停的在最后。每行显示主播、标题、分区和推送目标，点一下在新窗口打开直播间。' },
+          { t: '封面', x: '优先用主播设置的封面，没有就用直播画面截图。推送时也会附带这张图（可在设置里关掉）。' }
+        ] },
+        log: { name: '最近推送', chapters: [
+          { t: '最近推送', x: '保留最近 40 条，这里显示 12 条。只有状态真的变化（开播→下播或反过来）才会推送；第一次检查只记录，不会刷屏。' }
+        ] },
+        rooms: { name: '直播间', chapters: [
+          { t: '搜索和筛选', at: '[data-ponder="roomsTools"]', x: '搜索框同时匹配主播名、直播标题、房间号和群名；右边可以只看直播中、已启用或已暂停的。' },
+          { t: '添加', at: '#addToggle', x: '点「添加直播间」，输入房间号（短号、长号或主播 UID 都行）先查询，再选推送到哪个群或好友。' },
+          { t: '每条绑定', at: '[data-ponder="monList"]', x: '左边粉条是新加的，黄条是改过还没保存的。可以换推送目标、暂停、开关 @全体，或者发一条测试推送看看效果。' },
+          { t: '删除', at: '[data-ponder="monList"]', x: '删除要在 3 秒内再点一次确认，而且要保存后才真正生效，点「撤销」能找回来。' }
+        ] },
+        roomsTools: { name: '搜索和添加', chapters: [
+          { t: '搜索', at: '#roomSearch', x: '输入主播名、标题、房间号或群名都能找到。' },
+          { t: '筛选', at: '#roomFilter', x: '只看直播中、已启用或已暂停的绑定。' },
+          { t: '添加', at: '#addToggle', x: '打开添加卡片：先查询房间，再选推送目标。' }
+        ] },
+        add: { name: '添加直播间', chapters: [
+          { t: '查房间', at: '#addRoom', x: '填房间号或主播 UID，按回车或点查询，会显示主播和当前标题，确认没填错。' },
+          { t: '推送到', at: '#addTargetWrap', x: '列表里是机器人所在的群和好友。找不到时选「手动填写会话 ID」，可以粘贴群里 /sid 给出的完整 ID，或者直接填群号。' },
+          { t: '加入列表', at: '#addConfirm', x: '加入后还要点底部的「保存」才生效。' }
+        ] },
+        monList: { name: '绑定列表', chapters: [
+          { t: '推送目标', x: '下拉框里换群或好友。原来用 /bili_live_bind 绑定的会话 ID 会原样保留，除非你换了目标。' },
+          { t: '启用', x: '关掉后这条绑定不检查也不推送，相当于暂停，随时能再打开。' },
+          { t: '@全体成员', x: '推送时在最前面加 @全体成员，需要机器人是群管理员，而且群里还有剩余次数。' },
+          { t: '测试推送', x: '马上按当前直播间状态发一条带 [测试] 的推送，没保存的绑定也能先测。' }
+        ] },
+        settings: { name: '设置', chapters: [
+          { t: '检查间隔', at: '#setInterval', x: '多久查一次 B 站，所有直播间共用。1 到 5 分钟比较合适，太频繁可能被 B 站限流。改完保存后立即按新间隔开始计时。' },
+          { t: '下播通知', at: '#setOffline', x: '关掉后只在开播时推送，下播不再提醒。' },
+          { t: '附带封面', at: '#setCover', x: '推送时带上直播封面。图片发不出去会自动改发纯文字。' },
+          { t: '绑定 JSON', at: '[data-ponder="setJson"]', x: '和 AstrBot 插件配置里的 monitors_json 是同一份。可以复制出来备份，或者粘贴进来批量修改，点「按 JSON 更新列表」后再保存。' }
+        ] },
+        setMain: { name: '检查与推送', chapters: [
+          { t: '检查与推送', x: '检查间隔、下播通知、附带封面三项，保存后马上生效。' }
+        ] },
+        setJson: { name: '绑定 JSON', chapters: [
+          { t: '绑定 JSON', x: '每项有 room_id、target_session、enabled、notify_at_all。target_session 只写群号也行，会自动补成完整会话 ID。' }
+        ] },
+        save: { name: '保存条', chapters: [
+          { t: '保存条', x: '有没保存的修改时出现，数字是改动数。保存后立即生效；撤销会回到上次保存的样子。' }
+        ] }
+      };
+
+      const SVG = { prev: '<svg viewBox="0 0 24 24"><path d="M7 5h2v14H7zM19 5v14L10 12z"/></svg>', next: '<svg viewBox="0 0 24 24"><path d="M15 5h2v14h-2zM5 5l9 7-9 7z"/></svg>', play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>', pause: '<svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>', replay: '<svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>', bulb: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>' };
+      const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const keycaps = combo => combo.split(' ').filter(Boolean).map(key => `<kbd>${escapeHtml(key)}</kbd>`).join('');
+      const raf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : fn => setTimeout(() => fn(Date.now()), 16);
+      const caf = window.cancelAnimationFrame ? window.cancelAnimationFrame.bind(window) : clearTimeout;
+      const now = () => (window.performance && performance.now ? performance.now() : Date.now());
+      const visible = el => !!el && el.isConnected && (el.getClientRects ? el.getClientRects().length > 0 : true) && !el.closest('[hidden]');
+      const targetOf = el => { let node = el && el.nodeType === 1 ? el : el && el.parentElement; while (node) { const hit = node.closest && node.closest('[data-ponder]'); if (!hit) return null; if (PONDER[hit.dataset.ponder]) return hit; node = hit.parentElement; } return null; };
+      const isTyping = el => { if (!el || el.nodeType !== 1) return false; if (el.isContentEditable) return true; const tag = el.tagName; if (tag === 'TEXTAREA' || tag === 'SELECT') return true; if (tag !== 'INPUT') return false; return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image'].includes(String(el.type).toLowerCase()); };
+
+      // 提示胶囊：键帽 + 思索/进入思索 + 目标名；按住时从左到右擦满
+      const capsule = document.createElement('div'); capsule.className = 'pd-capsule'; capsule.setAttribute('aria-hidden', 'true');
+      capsule.innerHTML = '<div class="pd-pill"><div class="pd-wipe"></div><span class="pd-keys"></span><span class="pd-cell"><span class="pd-rest">思索</span><span class="pd-hold">进入思索</span></span><b class="pd-name"></b></div>';
+      document.body.appendChild(capsule);
+      const pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2, el: null };
+      const placeCapsule = () => {
+        if (capsule.dataset.place === 'page') return;
+        const w = capsule.offsetWidth || 180; const h = capsule.offsetHeight || 32;
+        let x = Math.min(window.innerWidth - w - 8, pointer.x + 12); let y = pointer.y + 12;
+        if (y > window.innerHeight - h - 8) y = Math.max(8, pointer.y - 12 - h);
+        capsule.style.left = `${Math.max(8, x)}px`; capsule.style.top = `${Math.max(8, y)}px`;
+      };
+      let hold = null;
+      function startHold(kind, target) {
+        if (hold) return;
+        const id = kind === 'page' ? 'page' : target.dataset.ponder;
+        capsule.dataset.place = kind === 'page' ? 'page' : 'cursor';
+        capsule.querySelector('.pd-keys').innerHTML = keycaps(kind === 'page' ? `${MOD} G` : 'G');
+        capsule.querySelector('.pd-rest').textContent = kind === 'page' ? '思索整页' : '思索';
+        capsule.querySelector('.pd-name').textContent = PONDER[id].name;
+        const cell = capsule.querySelector('.pd-cell'); cell.style.width = '';
+        capsule.classList.remove('holding'); capsule.classList.add('show'); placeCapsule();
+        const rest = capsule.querySelector('.pd-rest').offsetWidth; const full = capsule.querySelector('.pd-hold').offsetWidth;
+        if (rest && full) cell.style.width = `${rest}px`;
+        void capsule.offsetWidth; // 先落到起点，再开始擦除
+        capsule.classList.add('holding'); if (rest && full > rest) cell.style.width = `${full}px`;
+        hold = { kind, id, target, timer: setTimeout(() => { const done = hold; hold = null; capsule.classList.remove('show', 'holding'); if (done.kind === 'page') openPonder('page', null); else if (targetOf(pointer.el) === done.target) openPonder(done.id, done.target); }, 400) };
+      }
+      function cancelHold() { if (!hold) return; clearTimeout(hold.timer); hold = null; capsule.classList.remove('holding', 'show'); }
+      const onPointer = event => {
+        pointer.x = event.clientX; pointer.y = event.clientY; pointer.el = event.target;
+        if (hold && hold.kind === 'target' && targetOf(event.target) !== hold.target) cancelHold();
+        if (hold) placeCapsule();
+        if (picking) highlightPick(targetOf(event.target));
+      };
+      document.addEventListener('pointermove', onPointer, { passive: true });
+      document.addEventListener('mousemove', onPointer, { passive: true });
+      document.addEventListener('pointerover', event => { pointer.el = event.target; if (picking) highlightPick(targetOf(event.target)); }, { passive: true });
+
+      // 讲解层：遮罩 + 聚焦框 + 文字块 + 章节时间线 + 键位图例
+      let lesson = null;
+      function buildLayer(host, lessonDef, id) {
+        const layer = document.createElement('div'); layer.className = 'pd-layer'; layer.setAttribute('role', 'dialog'); layer.setAttribute('aria-modal', 'true'); layer.setAttribute('aria-label', `思索：${lessonDef.name}`); layer.dataset.lesson = id;
+        layer.innerHTML = `<div class="pd-catch"></div><div class="pd-frame empty"><b class="pd-tag"></b></div><div class="pd-card" data-pos="bottom" tabindex="-1"><div class="pd-top"><div class="pd-title">${SVG.bulb}<span>思索</span><b>${escapeHtml(lessonDef.name)}</b></div><button class="pd-tbtn pd-exit" type="button">${keycaps('Esc')}退出</button></div><div class="pd-line"><b class="pd-count"></b><span class="pd-chapter"></span></div><div class="pd-caption" aria-live="polite"></div><div class="pd-transport"><div class="pd-ctrl"><button class="pd-ibtn pd-prev" type="button" aria-label="上一章">${SVG.prev}</button><button class="pd-ibtn pd-play" type="button" aria-label="暂停 / 播放">${SVG.pause}</button><button class="pd-ibtn pd-next" type="button" aria-label="下一章">${SVG.next}</button></div><div class="pd-timeline">${lessonDef.chapters.map((chapter, index) => `<div class="pd-seg"><button class="pd-seg-hit" type="button" data-chapter="${index}" aria-label="${index + 1} · ${escapeHtml(chapter.t)}"></button><span class="pd-seg-track"><i class="pd-seg-fill"></i></span><span class="pd-seg-tip" aria-hidden="true">${index + 1} · ${escapeHtml(chapter.t)}</span></div>`).join('')}</div></div><div class="pd-legend"><span>${keycaps('← →')}章节</span><span>${keycaps('Space')}暂停</span><span>${keycaps('Esc')}退出</span><span>${keycaps('G')}悬停按住，思索单个板块</span></div></div>`;
+        host.appendChild(layer);
+        return layer;
+      }
+      const chapterMs = chapter => Math.max(4500, Math.min(14000, 2600 + String(chapter.x).length * 95));
+      function openPonder(id, target) {
+        if (!PONDER[id]) return;
+        if (lesson) closePonder();
+        stopPick();
+        const dialog = target ? target.closest('dialog[open]') : document.querySelector('dialog[open]');
+        if (id === 'page' && dialog && dialog.dataset.ponder && PONDER[dialog.dataset.ponder]) { id = dialog.dataset.ponder; target = dialog; }
+        const def = PONDER[id];
+        const host = (target && target.closest('dialog[open]')) || (id === 'page' ? null : document.querySelector('dialog[open]')) || document.body;
+        const layer = buildLayer(host, def, id);
+        lesson = { id, def, target, layer, index: -1, elapsed: 0, playing: true, last: now(), loop: 0, saved: { tab: currentTab, sub: currentSub }, focusBack: document.activeElement, openedMenu: null, anchor: null };
+        menus.forEach(menu => { menu.open = false; });
+        layer.querySelector('.pd-exit').addEventListener('click', closePonder);
+        layer.querySelector('.pd-prev').addEventListener('click', () => goChapter(lesson.index - 1));
+        layer.querySelector('.pd-next').addEventListener('click', () => goChapter(lesson.index + 1));
+        layer.querySelector('.pd-play').addEventListener('click', togglePlay);
+        layer.querySelectorAll('[data-chapter]').forEach(button => button.addEventListener('click', () => goChapter(Number(button.dataset.chapter))));
+        document.body.classList.add('pd-open');
+        goChapter(0);
+        try { layer.querySelector('.pd-card').focus({ preventScroll: true }); } catch (_) {}
+        const tick = () => {
+          if (!lesson) return;
+          const t = now(); const dt = Math.min(100, t - lesson.last); lesson.last = t;
+          const chapter = lesson.def.chapters[lesson.index]; const total = chapterMs(chapter);
+          if (lesson.playing) { lesson.elapsed += dt; if (lesson.elapsed >= total) { if (lesson.index < lesson.def.chapters.length - 1) { goChapter(lesson.index + 1); } else { lesson.elapsed = total; setPlaying(false, true); } } }
+          const fill = lesson.layer.querySelector('.pd-seg[data-current] .pd-seg-fill'); if (fill) fill.style.transform = `scaleX(${Math.min(1, lesson.elapsed / total)})`;
+          placeFrame();
+          lesson.loop = raf(tick);
+        };
+        lesson.loop = raf(tick);
+      }
+      function resolveAnchor(chapter) {
+        const scope = lesson.target || document;
+        let el = null;
+        if (chapter.at) { try { el = (lesson.target && lesson.target.querySelector(chapter.at)) || document.querySelector(chapter.at); } catch (_) { el = null; } }
+        if (!el) el = lesson.target;
+        while (el && el !== document.body && !visible(el)) el = el.parentElement;
+        return el && el !== document.body ? el : (scope !== document ? scope : null);
+      }
+      function goChapter(index) {
+        if (!lesson) return;
+        const chapters = lesson.def.chapters;
+        index = Math.max(0, Math.min(chapters.length - 1, index));
+        const chapter = chapters[index];
+        lesson.index = index; lesson.elapsed = 0; lesson.last = now();
+        if (lesson.openedMenu && lesson.openedMenu.id !== chapter.open) { lesson.openedMenu.open = false; lesson.openedMenu = null; }
+        if (chapter.go) { const [tab, sub] = chapter.go.split('/'); showTab(tab, false); if (sub) showSub(sub, false); }
+        if (chapter.open && $(chapter.open)) { lesson.openedMenu = $(chapter.open); lesson.openedMenu.open = true; }
+        const layer = lesson.layer;
+        layer.querySelector('.pd-count').textContent = `${index + 1} / ${chapters.length}`;
+        layer.querySelector('.pd-chapter').textContent = chapter.t;
+        const caption = layer.querySelector('.pd-caption'); caption.textContent = chapter.x; caption.classList.remove('pd-swap'); void caption.offsetWidth; caption.classList.add('pd-swap');
+        layer.querySelectorAll('.pd-seg').forEach((seg, i) => { seg.toggleAttribute('data-current', i === index); seg.toggleAttribute('data-past', i < index); const fill = seg.querySelector('.pd-seg-fill'); if (fill) fill.style.transform = ''; const hit = seg.querySelector('.pd-seg-hit'); if (i === index) hit.setAttribute('aria-current', 'step'); else hit.removeAttribute('aria-current'); });
+        layer.querySelector('.pd-prev').disabled = index === 0; layer.querySelector('.pd-next').disabled = index === chapters.length - 1;
+        lesson.anchor = resolveAnchor(chapter);
+        const tag = layer.querySelector('.pd-tag'); tag.textContent = chapter.t;
+        if (lesson.anchor && lesson.anchor.scrollIntoView) { const rect = lesson.anchor.getBoundingClientRect(); const card = layer.querySelector('.pd-card'); const room = window.innerHeight - (card.offsetHeight || 220) - 40; if (rect.top < 8 || rect.bottom > room) { try { lesson.anchor.scrollIntoView({ block: rect.height > room ? 'start' : 'center', behavior: reducedMotion() ? 'auto' : 'smooth' }); } catch (_) { lesson.anchor.scrollIntoView(); } } }
+        setPlaying(true);
+        placeFrame();
+      }
+      function placeFrame() {
+        if (!lesson) return;
+        const frame = lesson.layer.querySelector('.pd-frame'); const card = lesson.layer.querySelector('.pd-card');
+        const el = lesson.anchor;
+        if (!el || !el.getBoundingClientRect) { frame.classList.add('empty'); return; }
+        const r = el.getBoundingClientRect(); const pad = 6; const vw = window.innerWidth; const vh = window.innerHeight;
+        if (!r.width && !r.height) { frame.classList.add('empty'); return; }
+        const left = Math.max(4, r.left - pad); const top = Math.max(4, r.top - pad); const right = Math.min(vw - 4, r.right + pad); const bottom = Math.min(vh - 4, r.bottom + pad);
+        frame.classList.remove('empty');
+        frame.style.left = `${left}px`; frame.style.top = `${top}px`; frame.style.width = `${Math.max(0, right - left)}px`; frame.style.height = `${Math.max(0, bottom - top)}px`;
+        frame.classList.toggle('tag-below', top < 28 && bottom + 28 < vh); frame.classList.toggle('tag-inside', top < 28 && bottom + 28 >= vh);
+        const cardH = card.offsetHeight || 220; const wantTop = bottom > vh - cardH - 24 && top > cardH + 24;
+        const pos = wantTop ? 'top' : 'bottom'; if (card.dataset.pos !== pos) card.dataset.pos = pos;
+      }
+      function setPlaying(playing, ended = false) {
+        if (!lesson) return; lesson.playing = playing; lesson.ended = ended;
+        const button = lesson.layer.querySelector('.pd-play'); button.innerHTML = playing ? SVG.pause : ended ? SVG.replay : SVG.play; button.setAttribute('aria-label', playing ? '暂停' : ended ? '重播' : '播放');
+      }
+      function togglePlay() { if (!lesson) return; if (lesson.ended) { goChapter(0); return; } lesson.last = now(); setPlaying(!lesson.playing); }
+      function closePonder() {
+        if (!lesson) return;
+        const done = lesson; lesson = null;
+        caf(done.loop);
+        if (done.openedMenu) done.openedMenu.open = false;
+        done.layer.remove();
+        document.body.classList.remove('pd-open');
+        showTab(done.saved.tab, false); showSub(done.saved.sub, false);
+        if (done.focusBack && done.focusBack.focus && done.focusBack.isConnected) { try { done.focusBack.focus({ preventScroll: true }); } catch (_) {} }
+      }
+      document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('cancel', event => { if (lesson && dialog.contains(lesson.layer)) { event.preventDefault(); closePonder(); } }));
+      document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('close', () => { if (lesson && dialog.contains(lesson.layer)) closePonder(); }));
+
+      // 触屏 / 鼠标入口：点“思索”进入点选模式，再点一个板块
+      let picking = false; let pickHl = null; let pickBar = null;
+      function highlightPick(el) { if (pickHl === el) return; if (pickHl) pickHl.classList.remove('pd-pick-hl'); pickHl = el; if (el) el.classList.add('pd-pick-hl'); }
+      function startPick() {
+        if (picking) return; picking = true; document.body.classList.add('pd-picking'); $('ponderButton').setAttribute('aria-pressed', 'true');
+        pickBar = document.createElement('div'); pickBar.className = 'pd-pickbar'; pickBar.innerHTML = '<span>点一个板块查看说明</span><button class="btn" type="button" data-pick-page>整页讲解</button><button class="btn ghost" type="button" data-pick-cancel>取消</button>';
+        document.body.appendChild(pickBar);
+        pickBar.querySelector('[data-pick-page]').addEventListener('click', event => { event.stopPropagation(); stopPick(); openPonder('page', null); });
+        pickBar.querySelector('[data-pick-cancel]').addEventListener('click', event => { event.stopPropagation(); stopPick(); });
+      }
+      function stopPick() { if (!picking) return; picking = false; document.body.classList.remove('pd-picking'); $('ponderButton').setAttribute('aria-pressed', 'false'); highlightPick(null); if (pickBar) pickBar.remove(); pickBar = null; }
+      $('ponderButton').addEventListener('click', event => { event.stopPropagation(); if (picking) stopPick(); else startPick(); });
+      document.addEventListener('click', event => {
+        if (!picking || (pickBar && pickBar.contains(event.target)) || event.target.closest('#ponderButton')) return;
+        const target = targetOf(event.target); event.preventDefault(); event.stopImmediatePropagation();
+        if (target) openPonder(target.dataset.ponder, target); else stopPick();
+      }, true);
+
+      // 键盘：悬停后按住 G 思索该目标；按住 Ctrl/⌘+G 思索整页；讲解中 ←/→ 换章、空格暂停、Esc 退出
+      const isG = event => event.code === 'KeyG' || String(event.key).toLowerCase() === 'g';
+      window.addEventListener('keydown', event => {
+        if (lesson) {
+          const keys = { ArrowLeft: () => goChapter(lesson.index - 1), ArrowRight: () => goChapter(lesson.index + 1), Escape: closePonder, ' ': togglePlay, Spacebar: togglePlay };
+          const handler = keys[event.key];
+          if (handler) { event.preventDefault(); event.stopPropagation(); if (!event.repeat || event.key !== ' ') handler(); }
+          else if (isG(event)) event.preventDefault();
+          return;
+        }
+        if (picking && event.key === 'Escape') { event.preventDefault(); stopPick(); return; }
+        if (!isG(event) || event.isComposing) return;
+        const mod = isMac ? event.metaKey : event.ctrlKey;
+        if (mod && !event.altKey && !event.shiftKey) { event.preventDefault(); if (!hold) startHold('page', null); return; }
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        if (isTyping(event.target) || isTyping(document.activeElement)) return;
+        const target = targetOf(pointer.el);
+        if (!target) return;
+        event.preventDefault();
+        if (!hold) startHold('target', target);
+      }, true);
+      window.addEventListener('keyup', event => { if (!hold) return; if (isG(event) || (hold.kind === 'page' && (event.key === 'Control' || event.key === 'Meta'))) cancelHold(); }, true);
+      window.addEventListener('blur', cancelHold);
+      window.addEventListener('resize', () => { if (lesson) placeFrame(); });
+
+      window.__blmPonder = { open: openPonder, close: closePonder, targets: PONDER, showTab, get lesson() { return lesson; } };
+    })();
+  </script>
+</body>
+</html>

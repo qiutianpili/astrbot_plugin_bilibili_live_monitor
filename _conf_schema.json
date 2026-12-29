@@ -3,7 +3,19 @@
     "description": "检查间隔（分钟）",
     "type": "int",
     "default": 1,
-    "hint": "所有直播间共用的检查间隔。建议 1-5 分钟；数值越小，B 站 API 请求越频繁。"
+    "hint": "所有直播间共用。建议 1-5 分钟。也可以在插件面板「直播监控」里修改。"
+  },
+  "notify_offline": {
+    "description": "下播通知",
+    "type": "bool",
+    "default": true,
+    "hint": "关闭后只在开播时推送。"
+  },
+  "send_cover": {
+    "description": "附带封面",
+    "type": "bool",
+    "default": true,
+    "hint": "推送时附带直播封面，图片发送失败会自动改发纯文字。"
   },
   "monitors_json": {
     "description": "直播间推送绑定（JSON）",
@@ -11,6 +23,6 @@
     "editor_mode": true,
     "editor_language": "json",
     "default": "[]",
-    "hint": "这里会显示当前已绑定的直播间。每一项包含 room_id、target_session、enabled、notify_at_all。target_session 可填写 /sid 返回的完整会话 ID，也可以只填写 QQ 群号。"
+    "hint": "推荐在插件面板「直播监控」里可视化编辑。每项包含 room_id、target_session、enabled、notify_at_all；target_session 可填 /sid 返回的完整会话 ID，也可以只填 QQ 群号。"
   }
 }

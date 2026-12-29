@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -12,14 +13,40 @@ from astrbot.api.message_components import Image, Plain
 from astrbot.core import logger
 from astrbot.core.message.message_event_result import MessageChain
 
+try:  # AstrBot >= 4.29: plugin views / web API helpers
+    from astrbot.api.web import error_response as _web_error
+    from astrbot.api.web import json_response as _web_json
+    from astrbot.api.web import request as _web_request
+except Exception:  # pragma: no cover - older AstrBot
+    _web_error = None
+    _web_json = None
+    _web_request = None
 
+
+PLUGIN_NAME = "bilibili_live_monitor"
+PLUGIN_VERSION = "0.3.0"
 PLUGIN_DIR = Path(__file__).resolve().parent
-CONFIG_PATH = PLUGIN_DIR / "config.json"
+LEGACY_CONFIG_PATH = PLUGIN_DIR / "config.json"
+
+
+def _state_dir() -> Path:
+    """Runtime state lives outside the plugin folder so updates don't wipe it."""
+    if PLUGIN_DIR.parent.name == "plugins":
+        return PLUGIN_DIR.parent.parent / "plugin_data" / PLUGIN_NAME
+    return PLUGIN_DIR / "data"
+
+
+STATE_DIR = _state_dir()
+CONFIG_PATH = STATE_DIR / "state.json"
 
 DEFAULT_CONFIG = {
     "check_interval_minutes": 1,
+    "notify_offline": True,
+    "send_cover": True,
     "monitors": [],
 }
+OPTION_KEYS = ("notify_offline", "send_cover")
+LOG_LIMIT = 40
 
 DEFAULT_MONITORS_JSON = "[]"
 
@@ -40,7 +67,7 @@ TEXT = {
     "bilibili_live_monitor",
     "Codex",
     "Notify bound chats when a Bilibili live stream starts or ends.",
-    "0.1.0",
+    PLUGIN_VERSION,
 )
 class Main(star.Star):
     def __init__(self, context: star.Context, config: Any | None = None) -> None:
@@ -48,7 +75,14 @@ class Main(star.Star):
         self.panel_config = config
         self._config_mtime: float | None = None
         self._panel_config_mtime: float | None = None
+        self._room_cache: dict[str, dict[str, Any]] = {}
+        self._last_check_at: float | None = None
+        self._next_check_at: float | None = None
+        self._checking = False
+        self._wake = asyncio.Event()
+        self._lock = asyncio.Lock()
         self.config = self._load_config()
+        self._register_page_apis()
         self._task = asyncio.create_task(self._monitor_loop())
 
     def _load_config(self) -> dict[str, Any]:
@@ -65,11 +99,14 @@ class Main(star.Star):
         return cfg
 
     def _read_local_config(self) -> dict[str, Any]:
-        if not CONFIG_PATH.exists():
-            return {}
+        path = CONFIG_PATH
+        if not path.exists():
+            if not LEGACY_CONFIG_PATH.exists():
+                return {}
+            path = LEGACY_CONFIG_PATH  # migrate pre-0.3 state from the plugin folder
 
         try:
-            with CONFIG_PATH.open("r", encoding="utf-8") as f:
+            with path.open("r", encoding="utf-8-sig") as f:
                 data = json.load(f)
         except Exception as e:
             logger.error(f"bilibili_live_monitor: config load failed: {e}")
@@ -125,8 +162,15 @@ class Main(star.Star):
         cfg.pop("last_live_status", None)
         cfg.pop("last_live_key", None)
         cfg["check_interval_minutes"] = max(1, int(cfg.get("check_interval_minutes") or 1))
+        self._apply_options(cfg, data if isinstance(data, dict) else {})
         cfg["monitors"] = self._normalize_monitors(cfg.get("monitors"))
+        if isinstance(data, dict) and isinstance(data.get("log"), list):
+            cfg["log"] = data["log"][-LOG_LIMIT:]
         return cfg
+
+    def _apply_options(self, cfg: dict[str, Any], src: dict[str, Any]) -> None:
+        for key in OPTION_KEYS:
+            cfg[key] = self._to_bool(src.get(key, cfg.get(key, DEFAULT_CONFIG[key])), default=DEFAULT_CONFIG[key])
 
     def _merge_panel_config(self, panel_data: dict[str, Any], local_data: dict[str, Any]) -> dict[str, Any]:
         local_cfg = self._build_local_config(local_data)
@@ -136,7 +180,9 @@ class Main(star.Star):
         }
         cfg = DEFAULT_CONFIG.copy()
         cfg["check_interval_minutes"] = max(1, int(panel_data.get("check_interval_minutes") or 1))
+        self._apply_options(cfg, panel_data)
         cfg["monitors"] = self._normalize_monitors(self._get_panel_monitors(panel_data))
+        cfg["log"] = list(local_cfg.get("log") or [])
 
         for monitor in cfg["monitors"]:
             state = state_by_key.get((str(monitor.get("room_id")), str(monitor.get("target_session"))))
@@ -152,6 +198,7 @@ class Main(star.Star):
             cfg = self.config
         cfg["check_interval_minutes"] = max(1, int(cfg.get("check_interval_minutes") or 1))
         cfg["monitors"] = self._normalize_monitors(cfg.get("monitors"))
+        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = CONFIG_PATH.with_suffix(".json.tmp")
         with tmp_path.open("w", encoding="utf-8") as f:
             json.dump(cfg, f, ensure_ascii=False, indent=2)
@@ -167,6 +214,8 @@ class Main(star.Star):
             "check_interval_minutes": max(1, int(cfg.get("check_interval_minutes") or 1)),
             "monitors_json": self._format_monitors_json(cfg.get("monitors")),
         }
+        for key in OPTION_KEYS:
+            panel_payload[key] = self._to_bool(cfg.get(key, DEFAULT_CONFIG[key]), default=DEFAULT_CONFIG[key])
 
         try:
             self.panel_config.save_config(panel_payload)
@@ -268,8 +317,27 @@ class Main(star.Star):
     def _normalize_target_session(self, value: Any) -> str:
         target_session = str(value or "").strip()
         if target_session.isdigit():
-            return f"default:GroupMessage:{target_session}"
+            return f"{self._qq_platform_id()}:GroupMessage:{target_session}"
         return target_session
+
+    def _qq_platform(self) -> Any:
+        try:
+            for inst in self.context.platform_manager.platform_insts:
+                meta = inst.meta()
+                if str(getattr(meta, "name", "")) == "aiocqhttp":
+                    return inst
+        except Exception:
+            pass
+        return None
+
+    def _qq_platform_id(self) -> str:
+        inst = self._qq_platform()
+        if inst is not None:
+            try:
+                return str(inst.meta().id or "aiocqhttp")
+            except Exception:
+                pass
+        return "aiocqhttp"
 
     def _reload_config_if_changed(self) -> None:
         changed = False
@@ -398,8 +466,11 @@ class Main(star.Star):
         sent = 0
         for monitor in monitors:
             room = await self._fetch_room(str(monitor["room_id"]))
-            if await self._send_notification(monitor, room, test=True):
+            ok = await self._send_notification(monitor, room, test=True)
+            self._log_event("test", monitor, room, ok)
+            if ok:
                 sent += 1
+        self._save_config()
         yield event.plain_result(f"\u6d4b\u8bd5\u63a8\u9001\u5df2\u53d1\u9001\uff1a{sent}/{len(monitors)}")
 
     @filter.permission_type(filter.PermissionType.ADMIN)
@@ -459,21 +530,43 @@ class Main(star.Star):
                 logger.error(f"bilibili_live_monitor: check failed: {e}")
 
             interval_minutes = int(self.config.get("check_interval_minutes") or 1)
-            await asyncio.sleep(max(1, interval_minutes) * 60)
+            delay = max(1, interval_minutes) * 60
+            self._next_check_at = time.time() + delay
+            self._wake.clear()
+            try:
+                await asyncio.wait_for(self._wake.wait(), timeout=delay)
+            except asyncio.TimeoutError:
+                pass
 
     async def _check_once(self) -> None:
         self._reload_config_if_changed()
+        async with self._lock:
+            self._checking = True
+            try:
+                await self._check_monitors()
+            finally:
+                self._checking = False
+                self._last_check_at = time.time()
+
+    async def _check_monitors(self) -> None:
         changed = False
+        rooms: dict[str, dict[str, Any] | Exception] = {}
         for monitor in list(self.config.get("monitors") or []):
             if not monitor.get("enabled", True):
                 continue
             if not monitor.get("room_id") or not monitor.get("target_session"):
                 continue
 
-            try:
-                room = await self._fetch_room(str(monitor["room_id"]))
-            except Exception as e:
-                logger.warning(f"bilibili_live_monitor: room {monitor['room_id']} check failed: {e}")
+            room_key = str(monitor["room_id"])
+            if room_key not in rooms:
+                try:
+                    rooms[room_key] = await self._fetch_room(room_key)
+                except Exception as e:
+                    rooms[room_key] = e
+                    self._cache_room_error(room_key, e)
+                    logger.warning(f"bilibili_live_monitor: room {monitor['room_id']} check failed: {e}")
+            room = rooms[room_key]
+            if isinstance(room, Exception):
                 continue
 
             current_status = room["live_status"]
@@ -485,8 +578,12 @@ class Main(star.Star):
             if previous_status is not None and was_live != is_live:
                 if not is_live and not room.get("cover"):
                     room = {**room, "cover": last_cover}
-                if not await self._send_notification(monitor, room, test=False):
-                    continue
+                if is_live or self.config.get("notify_offline", True):
+                    ok = await self._send_notification(monitor, room, test=False)
+                    self._log_event("live" if is_live else "offline", monitor, room, ok)
+                    changed = True
+                    if not ok:
+                        continue
 
             cover = (room.get("cover") or last_cover) if is_live else ""
             if previous_status != current_status or cover != last_cover:
@@ -595,7 +692,33 @@ class Main(star.Star):
             "url": f"https://live.bilibili.com/{room_id_resolved}",
         }
         room["live_key"] = f"{room['room_id']}:{room['live_time']}:{room['title']}"
+        room["uid"] = data.get("uid") or ""
+        cached = {**room, "checked_at": time.time(), "error": ""}
+        self._room_cache[str(room_id_resolved)] = cached
+        if str(room_id) != str(room_id_resolved):
+            self._room_cache[str(room_id)] = cached
         return room
+
+    def _cache_room_error(self, room_id: str, error: Exception) -> None:
+        cached = dict(self._room_cache.get(str(room_id)) or {"room_id": room_id})
+        cached["error"] = str(error)[:200]
+        cached["checked_at"] = time.time()
+        self._room_cache[str(room_id)] = cached
+
+    def _log_event(self, kind: str, monitor: dict[str, Any], room: dict[str, Any], ok: bool) -> None:
+        log = self.config.setdefault("log", [])
+        log.append(
+            {
+                "at": int(time.time()),
+                "kind": kind,
+                "room_id": str(room.get("room_id") or monitor.get("room_id")),
+                "uname": room.get("uname") or "",
+                "title": room.get("title") or "",
+                "target": str(monitor.get("target_session") or ""),
+                "ok": bool(ok),
+            }
+        )
+        del log[:-LOG_LIMIT]
 
     async def _send_notification(self, monitor: dict[str, Any], room: dict[str, Any], test: bool) -> bool:
         if test:
@@ -620,7 +743,7 @@ class Main(star.Star):
 
         target = str(monitor["target_session"])
         text = "\n".join(lines)
-        cover = room.get("cover")
+        cover = room.get("cover") if self.config.get("send_cover", True) else ""
         if cover:
             try:
                 message = MessageChain(chain=[Image.fromURL(cover), Plain(text)])
@@ -654,3 +777,224 @@ class Main(star.Star):
                 continue
             matches.append(monitor)
         return matches
+
+    # ------------------------------------------------------------------
+    # Plugin page (views/live-monitor) web API
+    # ------------------------------------------------------------------
+    def _register_page_apis(self) -> None:
+        register_api = getattr(self.context, "register_web_api", None)
+        if not callable(register_api) or _web_json is None:
+            return
+        routes = (
+            ("state", self._page_state, ["GET"], "Live monitor state"),
+            ("save", self._page_save, ["POST"], "Save live monitor settings"),
+            ("check", self._page_check, ["POST"], "Check every room now"),
+            ("room", self._page_room, ["GET"], "Look up a Bilibili live room"),
+            ("targets", self._page_targets, ["GET"], "QQ groups and friends to push to"),
+            ("test", self._page_test, ["POST"], "Send a test notification"),
+        )
+        for route, handler, methods, desc in routes:
+            try:
+                register_api(f"/{PLUGIN_NAME}/{route}", handler, methods, desc)
+            except Exception as e:
+                logger.warning(f"bilibili_live_monitor: register web api {route} failed: {e}")
+
+    @staticmethod
+    def _ok(payload: Any) -> Any:
+        return _web_json(payload)
+
+    @staticmethod
+    def _fail(message: str, status: int = 400) -> Any:
+        if _web_error is not None:
+            try:
+                return _web_error(message, status_code=status)
+            except TypeError:
+                return _web_error(message)
+        return _web_json({"status": "error", "message": message})
+
+    @staticmethod
+    async def _payload() -> dict[str, Any]:
+        if _web_request is None:
+            return {}
+        try:
+            data = await _web_request.json(default={})
+        except TypeError:
+            data = await _web_request.json()
+        except Exception:
+            data = {}
+        return data if isinstance(data, dict) else {}
+
+    def _public_room(self, room_id: str) -> dict[str, Any] | None:
+        room = self._room_cache.get(str(room_id))
+        if not room:
+            return None
+        keys = ("room_id", "short_id", "uid", "title", "uname", "live_status", "cover", "area_name",
+                "parent_area_name", "live_time", "url", "checked_at", "error")
+        return {k: room.get(k) for k in keys if k in room}
+
+    def _state_view(self) -> dict[str, Any]:
+        monitors = []
+        for m in self.config.get("monitors") or []:
+            monitors.append(
+                {
+                    "room_id": str(m.get("room_id")),
+                    "target_session": str(m.get("target_session")),
+                    "enabled": bool(m.get("enabled", True)),
+                    "notify_at_all": bool(m.get("notify_at_all", False)),
+                    "last_live_status": m.get("last_live_status"),
+                }
+            )
+        rooms = {}
+        for m in monitors:
+            room = self._public_room(m["room_id"])
+            if room:
+                rooms[m["room_id"]] = room
+        return {
+            "version": PLUGIN_VERSION,
+            "check_interval_minutes": int(self.config.get("check_interval_minutes") or 1),
+            "notify_offline": bool(self.config.get("notify_offline", True)),
+            "send_cover": bool(self.config.get("send_cover", True)),
+            "monitors": monitors,
+            "rooms": rooms,
+            "log": list(reversed(self.config.get("log") or []))[:LOG_LIMIT],
+            "last_check_at": self._last_check_at,
+            "next_check_at": self._next_check_at,
+            "checking": self._checking,
+            "qq_platform_id": self._qq_platform_id(),
+            "now": time.time(),
+        }
+
+    async def _page_state(self) -> Any:
+        self._reload_config_if_changed()
+        missing = [m for m in self.config.get("monitors") or [] if str(m.get("room_id")) not in self._room_cache]
+        if missing:
+            await self._refresh_rooms([str(m.get("room_id")) for m in missing])
+        return self._ok(self._state_view())
+
+    async def _refresh_rooms(self, room_ids: list[str]) -> None:
+        unique = list(dict.fromkeys(r for r in room_ids if r))
+
+        async def one(rid: str) -> None:
+            try:
+                await self._fetch_room(rid)
+            except Exception as e:
+                self._cache_room_error(rid, e)
+
+        if unique:
+            await asyncio.gather(*(one(r) for r in unique[:30]))
+
+    async def _page_save(self) -> Any:
+        data = await self._payload()
+        raw = data.get("monitors")
+        if not isinstance(raw, list):
+            return self._fail("monitors 必须是列表")
+        try:
+            interval = int(data.get("check_interval_minutes") or self.config.get("check_interval_minutes") or 1)
+        except (TypeError, ValueError):
+            return self._fail("检查间隔必须是整数")
+        if interval < 1 or interval > 1440:
+            return self._fail("检查间隔需在 1 到 1440 分钟之间")
+
+        state_by_key = {
+            (str(m.get("room_id")), str(m.get("target_session"))): m for m in self.config.get("monitors") or []
+        }
+        cleaned = []
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            room_id = str(item.get("room_id") or "").strip()
+            target = self._normalize_target_session(item.get("target_session"))
+            if not room_id.isdigit():
+                return self._fail(f"直播间号无效：{room_id or '(空)'}")
+            if not target or target.count(":") < 2:
+                return self._fail(f"直播间 {room_id} 的推送目标无效")
+            entry = {
+                "room_id": room_id,
+                "target_session": target,
+                "enabled": self._to_bool(item.get("enabled", True), default=True),
+                "notify_at_all": self._to_bool(item.get("notify_at_all", False), default=False),
+            }
+            old = state_by_key.get((room_id, target))
+            if old:
+                for key in ("last_live_status", "last_live_key", "last_live_cover"):
+                    entry[key] = old.get(key)
+            cleaned.append(entry)
+
+        old_interval = int(self.config.get("check_interval_minutes") or 1)
+        self.config["check_interval_minutes"] = interval
+        self._apply_options(self.config, data)
+        self.config["monitors"] = cleaned
+        self._save_config()
+        if interval != old_interval:
+            self._wake.set()
+        await self._refresh_rooms([m["room_id"] for m in cleaned if m["room_id"] not in self._room_cache])
+        return self._ok(self._state_view())
+
+    async def _page_check(self) -> Any:
+        if self._lock.locked():
+            return self._ok(self._state_view())
+        try:
+            await self._check_once()
+        except Exception as e:
+            logger.error(f"bilibili_live_monitor: manual check failed: {e}")
+        disabled = [str(m.get("room_id")) for m in self.config.get("monitors") or [] if not m.get("enabled", True)]
+        await self._refresh_rooms(disabled)
+        return self._ok(self._state_view())
+
+    async def _page_room(self) -> Any:
+        room_id = ""
+        if _web_request is not None:
+            try:
+                room_id = str(_web_request.query.get("room_id", "") or "").strip()
+            except Exception:
+                room_id = ""
+        if not room_id.isdigit():
+            return self._fail("请输入数字直播间号或主播 UID")
+        try:
+            room = await self._fetch_room(room_id)
+        except Exception as e:
+            return self._fail(f"没有找到这个直播间：{str(e)[:120]}")
+        return self._ok({"room": self._public_room(str(room["room_id"]))})
+
+    async def _page_targets(self) -> Any:
+        inst = self._qq_platform()
+        groups: list[dict[str, Any]] = []
+        friends: list[dict[str, Any]] = []
+        error = ""
+        if inst is None:
+            error = "没有找到 QQ（aiocqhttp）平台"
+        else:
+            try:
+                api = inst.get_client().api
+                for g in await api.call_action("get_group_list") or []:
+                    groups.append({"id": str(g.get("group_id")), "name": g.get("group_name") or "", "members": g.get("member_count")})
+                try:
+                    for f in await api.call_action("get_friend_list") or []:
+                        friends.append({"id": str(f.get("user_id")), "name": f.get("remark") or f.get("nickname") or ""})
+                except Exception:
+                    pass
+            except Exception as e:
+                error = f"读取群列表失败：{str(e)[:120]}"
+        return self._ok({"platform_id": self._qq_platform_id(), "groups": groups, "friends": friends, "error": error})
+
+    async def _page_test(self) -> Any:
+        data = await self._payload()
+        room_id = str(data.get("room_id") or "").strip()
+        target = self._normalize_target_session(data.get("target_session"))
+        if not room_id.isdigit() or not target:
+            return self._fail("缺少直播间号或推送目标")
+        monitor = self._find_monitor(self.config.get("monitors") or [], room_id, target) or {
+            "room_id": room_id,
+            "target_session": target,
+            "notify_at_all": self._to_bool(data.get("notify_at_all", False), default=False),
+        }
+        try:
+            room = await self._fetch_room(room_id)
+            ok = await self._send_notification(monitor, room, test=True)
+        except Exception as e:
+            return self._fail(f"测试推送失败：{str(e)[:120]}")
+        self._log_event("test", monitor, room, ok)
+        self._save_config()
+        if not ok:
+            return self._fail("消息没有发出去，检查机器人是否在线、是否在这个群里")
+        return self._ok({"sent": True, "state": self._state_view()})
