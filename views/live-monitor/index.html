@@ -401,7 +401,7 @@
         <svg class="logo" viewBox="0 0 64 64" role="img" aria-label="B站直播监控"><rect width="64" height="64" rx="15" fill="#1c1c20"/><path d="M21 10.5l6 6.5M43 10.5l-6 6.5" stroke="#f4f4f5" stroke-width="3.6" stroke-linecap="round"/><rect x="9" y="17" width="46" height="34" rx="8" fill="#f4f4f5"/><rect x="14" y="22" width="36" height="24" rx="4.5" fill="#2a2a30"/><path d="M28 28.2v11.6a1 1 0 0 0 1.5.86l9.6-5.8a1 1 0 0 0 0-1.72l-9.6-5.8a1 1 0 0 0-1.5.86z" fill="#fb7299"/><path d="M22 51v3.5M42 51v3.5" stroke="#c4c4cc" stroke-width="3.6" stroke-linecap="round"/><circle cx="51" cy="15" r="7.5" fill="#1c1c20"/><circle cx="51" cy="15" r="4.6" fill="#ff4d4f"/></svg>
         <div>
           <h1>B站直播监控</h1>
-          <div id="eyebrow" class="eyebrow" aria-live="polite"><span id="statusLabel">正在连接</span><span aria-hidden="true">·</span><span id="versionLabel">v0.4.0</span></div>
+          <div id="eyebrow" class="eyebrow" aria-live="polite"><span id="statusLabel">正在连接</span><span aria-hidden="true">·</span><span id="versionLabel">v0.4.1</span></div>
         </div>
       </div>
       <div class="top-actions">
@@ -480,7 +480,7 @@
             <label class="row" id="themeRow"><span class="row-label">卡片主题</span><select id="setTheme"></select></label>
             <div class="row" id="stickerRow" data-ponder="sticker"><span class="row-label">主题贴图<small id="stickerNote">可选，放一张透明背景 PNG</small></span><span class="btn-group"><button id="stickerUp" class="btn" type="button">上传贴图</button><button id="stickerDel" class="btn ghost" type="button" hidden>移除</button></span><input id="stickerFile" type="file" accept="image/png,image/webp,image/gif,image/jpeg" hidden></div>
             <div class="row stack" id="previewRow">
-              <div class="preview-bar"><div class="seg" role="tablist" aria-label="预览类型"><button type="button" data-pv="live" aria-selected="true">开播</button><button type="button" data-pv="offline" aria-selected="false">下播</button></div><span id="previewHint" class="hint"></span></div>
+              <div class="preview-bar"><div class="seg" role="tablist" aria-label="预览类型"><button type="button" data-pv="live" aria-selected="true">开播</button><button type="button" data-pv="offline" aria-selected="false">下播</button></div><span id="previewHint" class="hint"></span><button id="reroll" class="btn ghost" type="button" hidden>再抽一次</button></div>
               <div class="card-preview" data-ponder="cardPreview"><img id="previewImg" alt="卡片预览"><span id="previewEmpty" class="hint">正在生成预览…</span></div>
             </div>
           </div>
@@ -1016,10 +1016,11 @@
         if (sel.options.length !== themes.length) sel.innerHTML = themes.map(t => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join('');
         sel.value = draft.card_theme; $('setStyle').value = draft.push_style;
         const isCard = draft.push_style === 'card';
-        $('themeRow').hidden = !isCard; $('previewRow').hidden = !isCard; $('stickerRow').hidden = !isCard;
+        $('themeRow').hidden = !isCard; $('previewRow').hidden = !isCard; $('stickerRow').hidden = !isCard || draft.card_theme === 'random';
         const hasSticker = (state.stickers || []).includes(draft.card_theme);
         $('stickerDel').hidden = !hasSticker; $('stickerUp').textContent = hasSticker ? '换一张' : '上传贴图';
         $('stickerNote').textContent = hasSticker ? '已放贴图，会压在封面右下角' : '可选，放一张透明背景 PNG（角色立绘、表情等）';
+        $('reroll').hidden = draft.card_theme !== 'random';
         if (isCard) loadPreview();
       }
       let pvKind = 'live'; let pvKey = ''; let pvSeq = 0;
@@ -1032,11 +1033,12 @@
           const r = await api.get('preview', { theme: draft.card_theme, kind: pvKind });
           if (seq !== pvSeq) return;
           $('previewImg').src = r.image; $('previewEmpty').hidden = true;
-          $('previewHint').textContent = r.good_font ? '用第一个直播间的实时信息预览' : '字体还在下载，暂用系统字体';
+          $('previewHint').textContent = !r.good_font ? '字体还在下载，暂用系统字体' : r.random ? `这次抽到「${r.theme_label}」，每次推送重新抽` : '用第一个直播间的实时信息预览';
         } catch (e) { if (seq === pvSeq) { $('previewHint').textContent = e.message || '预览失败'; pvKey = ''; } }
         finally { if (seq === pvSeq) box.classList.remove('loading'); }
       }
       document.querySelectorAll('[data-pv]').forEach(b => b.addEventListener('click', () => { pvKind = b.dataset.pv; document.querySelectorAll('[data-pv]').forEach(x => x.setAttribute('aria-selected', String(x === b))); loadPreview(); }));
+      $('reroll').addEventListener('click', () => loadPreview(true));
       $('stickerUp').addEventListener('click', () => $('stickerFile').click());
       $('stickerFile').addEventListener('change', async () => {
         const f = $('stickerFile').files[0]; $('stickerFile').value = ''; if (!f) return;
@@ -1244,7 +1246,7 @@
         ] },
         setCard: { name: '推送样式', chapters: [
           { t: '推送方式', at: '#setStyle', x: '「渲染成一张图片」会把直播信息和封面画进同一张图，字大醒目；图片发送失败会自动改发文字。' },
-          { t: '卡片主题', at: '#setTheme', x: '换主题后预览会立刻刷新，保存后下一次推送生效。可以先用直播间里的「测试推送」看看真实效果。' },
+          { t: '卡片主题', at: '#setTheme', x: '换主题后预览会立刻刷新，保存后下一次推送生效。选「随机切换」时，每次推送随机抽一个主题，预览里可以点「再抽一次」。可以先用直播间里的「测试推送」看看真实效果。' },
           { t: '主题贴图', at: '[data-ponder="sticker"]', x: '每个主题可以单独放一张贴图（建议透明背景 PNG，比如角色立绘或表情），会压在封面右下角。只存在服务器上，换主题互不影响。' },
           { t: '预览', at: '[data-ponder="cardPreview"]', x: '预览用第一个直播间的实时封面、头像和标题生成；切换「开播 / 下播」可以看两种卡片。下播卡片的封面会变成灰色。' }
         ] },

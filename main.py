@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import random
 import json
 import os
 import time
@@ -33,7 +34,7 @@ except Exception:  # pragma: no cover - older AstrBot
 
 
 PLUGIN_NAME = "bilibili_live_monitor"
-PLUGIN_VERSION = "0.4.0"
+PLUGIN_VERSION = "0.4.1"
 PLUGIN_DIR = Path(__file__).resolve().parent
 LEGACY_CONFIG_PATH = PLUGIN_DIR / "config.json"
 
@@ -57,7 +58,7 @@ DEFAULT_CONFIG = {
     "monitors": [],
 }
 OPTION_KEYS = ("notify_offline", "send_cover")
-CHOICE_KEYS = {"push_style": ("card", "text"), "card_theme": tuple(_card.THEMES)}
+CHOICE_KEYS = {"push_style": ("card", "text"), "card_theme": tuple(_card.THEMES) + ("random",)}
 FONT_DIR = STATE_DIR / "fonts"
 CARD_DIR = STATE_DIR / "cards"
 FONT_URL = "https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/SC/{}"
@@ -790,6 +791,9 @@ class Main(star.Star):
         cover_url = room.get("cover") if self.config.get("send_cover", True) else ""
         cover, face = await asyncio.gather(self._download(str(cover_url or ""), referer), self._download(str(room.get("face") or ""), referer))
         theme = theme or self.config.get("card_theme") or DEFAULT_CONFIG["card_theme"]
+        if theme == "random":
+            theme = random.choice(list(_card.THEMES))
+        self._last_theme = theme
         return await asyncio.to_thread(_card.render_card, room, kind, theme, cover, face, at_all)
 
     async def _send_card(self, monitor: dict[str, Any], room: dict[str, Any], kind: str) -> bool:
@@ -955,7 +959,7 @@ class Main(star.Star):
             "send_cover": bool(self.config.get("send_cover", True)),
             "push_style": self.config.get("push_style", "card"),
             "card_theme": self.config.get("card_theme", "folia"),
-            "themes": _card.theme_options(),
+            "themes": _card.theme_options() + [{"id": "random", "label": "\u968f\u673a\u5207\u6362"}],
             "stickers": [k for k in _card.THEMES if _card.sticker_path(k)],
             "monitors": monitors,
             "rooms": rooms,
@@ -1126,7 +1130,8 @@ class Main(star.Star):
             data = await self._render_card(room, kind, theme=theme)
         except Exception as e:
             return self._fail(f"\u6e32\u67d3\u5931\u8d25\uff1a{str(e)[:120]}")
-        return self._ok({"image": "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii"), "theme": theme, "good_font": _card.has_good_font()})
+        used = getattr(self, "_last_theme", theme)
+        return self._ok({"image": "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii"), "theme": used, "theme_label": _card.THEMES.get(used, {}).get("label", used), "random": theme == "random", "good_font": _card.has_good_font()})
 
     async def _page_sticker_upload(self, theme: str) -> Any:
         if theme not in _card.THEMES:

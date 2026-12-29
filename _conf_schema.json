@@ -40,9 +40,10 @@
       "xiyangyang",
       "meiyangyang",
       "huitailang",
-      "xiaoxin"
+      "xiaoxin",
+      "random"
     ],
-    "hint": "folia=Folia 深色、miku=初音未来、bilibili=B站粉、neon=霓虹夜、sakura=樱花、xiyangyang=喜羊羊、meiyangyang=美羊羊、huitailang=灰太狼、xiaoxin=蜡笔小新。插件面板里可实时预览，并给每个主题上传贴图。"
+    "hint": "folia=Folia 深色、miku=初音未来、bilibili=B站粉、neon=霓虹夜、sakura=樱花、xiyangyang=喜羊羊、meiyangyang=美羊羊、huitailang=灰太狼、xiaoxin=蜡笔小新、random=随机切换（每次推送随机一个）。插件面板里可实时预览，并给每个主题上传贴图。"
   },
   "monitors_json": {
     "description": "直播间推送绑定（JSON）",
