@@ -383,6 +383,12 @@
       .top-actions #checkButton .lbl { display: none; }
       .savebar { left: 12px; right: 12px; transform: none; justify-content: space-between; }
     }
+    .preview-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .preview-bar .seg { margin: 0; }
+    .card-preview { display: grid; place-items: center; min-height: 160px; padding: 12px; border-radius: 10px; background: var(--pv); }
+    .card-preview img { display: block; width: 100%; max-width: 420px; height: auto; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); }
+    .card-preview img:not([src]) { display: none; }
+    .card-preview.loading img { opacity: .5; transition: opacity var(--dur-move) var(--ease-std); }
     .toolbar.sticky-head { margin: 0 0 12px; background: var(--card); }
     #addCard { margin-bottom: 12px; }
     .card.toolbar.sticky-head + .card { margin-top: 0; }
@@ -395,7 +401,7 @@
         <svg class="logo" viewBox="0 0 64 64" role="img" aria-label="B站直播监控"><rect width="64" height="64" rx="15" fill="#1c1c20"/><path d="M21 10.5l6 6.5M43 10.5l-6 6.5" stroke="#f4f4f5" stroke-width="3.6" stroke-linecap="round"/><rect x="9" y="17" width="46" height="34" rx="8" fill="#f4f4f5"/><rect x="14" y="22" width="36" height="24" rx="4.5" fill="#2a2a30"/><path d="M28 28.2v11.6a1 1 0 0 0 1.5.86l9.6-5.8a1 1 0 0 0 0-1.72l-9.6-5.8a1 1 0 0 0-1.5.86z" fill="#fb7299"/><path d="M22 51v3.5M42 51v3.5" stroke="#c4c4cc" stroke-width="3.6" stroke-linecap="round"/><circle cx="51" cy="15" r="7.5" fill="#1c1c20"/><circle cx="51" cy="15" r="4.6" fill="#ff4d4f"/></svg>
         <div>
           <h1>B站直播监控</h1>
-          <div id="eyebrow" class="eyebrow" aria-live="polite"><span id="statusLabel">正在连接</span><span aria-hidden="true">·</span><span id="versionLabel">v0.3.0</span></div>
+          <div id="eyebrow" class="eyebrow" aria-live="polite"><span id="statusLabel">正在连接</span><span aria-hidden="true">·</span><span id="versionLabel">v0.4.0</span></div>
         </div>
       </div>
       <div class="top-actions">
@@ -467,6 +473,16 @@
             <label class="row"><span class="row-label">检查间隔<small>分钟，所有直播间共用</small></span><input id="setInterval" type="number" min="1" max="1440" step="1"></label>
             <label class="row"><span class="row-label">下播通知<small>开播一定会推送</small></span><input id="setOffline" class="switch" type="checkbox"></label>
             <label class="row"><span class="row-label">附带封面<small>失败时自动改发纯文字</small></span><input id="setCover" class="switch" type="checkbox"></label>
+          </div>
+          <div class="group-title">推送样式</div>
+          <div class="card rows" data-ponder="setCard">
+            <label class="row"><span class="row-label">推送方式</span><select id="setStyle"><option value="card">渲染成一张图片</option><option value="text">文字 + 封面</option></select></label>
+            <label class="row" id="themeRow"><span class="row-label">卡片主题</span><select id="setTheme"></select></label>
+            <div class="row" id="stickerRow" data-ponder="sticker"><span class="row-label">主题贴图<small id="stickerNote">可选，放一张透明背景 PNG</small></span><span class="btn-group"><button id="stickerUp" class="btn" type="button">上传贴图</button><button id="stickerDel" class="btn ghost" type="button" hidden>移除</button></span><input id="stickerFile" type="file" accept="image/png,image/webp,image/gif,image/jpeg" hidden></div>
+            <div class="row stack" id="previewRow">
+              <div class="preview-bar"><div class="seg" role="tablist" aria-label="预览类型"><button type="button" data-pv="live" aria-selected="true">开播</button><button type="button" data-pv="offline" aria-selected="false">下播</button></div><span id="previewHint" class="hint"></span></div>
+              <div class="card-preview" data-ponder="cardPreview"><img id="previewImg" alt="卡片预览"><span id="previewEmpty" class="hint">正在生成预览…</span></div>
+            </div>
           </div>
           <div class="group-title">高级</div>
           <div class="card rows" data-ponder="setJson">
@@ -850,15 +866,17 @@
           check_interval_minutes: s.check_interval_minutes,
           notify_offline: !!s.notify_offline,
           send_cover: !!s.send_cover,
+          push_style: s.push_style || 'card',
+          card_theme: s.card_theme || 'folia',
           monitors: s.monitors.map(m => ({ _id: ++uid, room_id: m.room_id, target_session: m.target_session, enabled: !!m.enabled, notify_at_all: !!m.notify_at_all }))
         };
       }
-      const pure = d => JSON.stringify({ i: Number(d.check_interval_minutes), o: !!d.notify_offline, c: !!d.send_cover, m: d.monitors.map(m => [String(m.room_id), m.target_session, !!m.enabled, !!m.notify_at_all]) });
+      const pure = d => JSON.stringify({ i: Number(d.check_interval_minutes), o: !!d.notify_offline, c: !!d.send_cover, p: d.push_style, t: d.card_theme, m: d.monitors.map(m => [String(m.room_id), m.target_session, !!m.enabled, !!m.notify_at_all]) });
       function changeCount() {
         if (!draft || !state) return 0;
         const base = JSON.parse(saved); const cur = JSON.parse(pure(draft));
         let n = 0;
-        if (base.i !== cur.i) n++; if (base.o !== cur.o) n++; if (base.c !== cur.c) n++;
+        if (base.i !== cur.i) n++; if (base.o !== cur.o) n++; if (base.c !== cur.c) n++; if (base.p !== cur.p) n++; if (base.t !== cur.t) n++;
         const b = base.m.map(x => JSON.stringify(x)); const c = cur.m.map(x => JSON.stringify(x));
         c.forEach(x => { if (!b.includes(x)) n++; }); b.forEach(x => { if (!c.includes(x)) n++; });
         return n;
@@ -993,14 +1011,54 @@
         if (document.activeElement !== $('setInterval')) $('setInterval').value = draft.check_interval_minutes;
         $('setOffline').checked = !!draft.notify_offline;
         $('setCover').checked = !!draft.send_cover;
+        const sel = $('setTheme');
+        const themes = state.themes || [];
+        if (sel.options.length !== themes.length) sel.innerHTML = themes.map(t => `<option value="${esc(t.id)}">${esc(t.label)}</option>`).join('');
+        sel.value = draft.card_theme; $('setStyle').value = draft.push_style;
+        const isCard = draft.push_style === 'card';
+        $('themeRow').hidden = !isCard; $('previewRow').hidden = !isCard; $('stickerRow').hidden = !isCard;
+        const hasSticker = (state.stickers || []).includes(draft.card_theme);
+        $('stickerDel').hidden = !hasSticker; $('stickerUp').textContent = hasSticker ? '换一张' : '上传贴图';
+        $('stickerNote').textContent = hasSticker ? '已放贴图，会压在封面右下角' : '可选，放一张透明背景 PNG（角色立绘、表情等）';
+        if (isCard) loadPreview();
       }
+      let pvKind = 'live'; let pvKey = ''; let pvSeq = 0;
+      async function loadPreview(force) {
+        const key = `${draft.card_theme}|${pvKind}|${draft.send_cover}|${(state.stickers || []).join(',')}`;
+        if (!force && key === pvKey) return;
+        pvKey = key; const seq = ++pvSeq; const box = document.querySelector('.card-preview');
+        box.classList.add('loading'); $('previewHint').textContent = '生成中…';
+        try {
+          const r = await api.get('preview', { theme: draft.card_theme, kind: pvKind });
+          if (seq !== pvSeq) return;
+          $('previewImg').src = r.image; $('previewEmpty').hidden = true;
+          $('previewHint').textContent = r.good_font ? '用第一个直播间的实时信息预览' : '字体还在下载，暂用系统字体';
+        } catch (e) { if (seq === pvSeq) { $('previewHint').textContent = e.message || '预览失败'; pvKey = ''; } }
+        finally { if (seq === pvSeq) box.classList.remove('loading'); }
+      }
+      document.querySelectorAll('[data-pv]').forEach(b => b.addEventListener('click', () => { pvKind = b.dataset.pv; document.querySelectorAll('[data-pv]').forEach(x => x.setAttribute('aria-selected', String(x === b))); loadPreview(); }));
+      $('stickerUp').addEventListener('click', () => $('stickerFile').click());
+      $('stickerFile').addEventListener('change', async () => {
+        const f = $('stickerFile').files[0]; $('stickerFile').value = ''; if (!f) return;
+        if (f.size > 10 * 1024 * 1024) { toast('图片太大，10MB 以内'); return; }
+        $('stickerUp').disabled = true; $('stickerUp').textContent = '上传中…';
+        try { const r = await bridge().upload(`sticker/${draft.card_theme}`, f); if (r && r.state) state.stickers = r.state.stickers; toast('贴图已保存，立即生效'); loadPreview(true); }
+        catch (e) { toast(e.message || '上传失败'); }
+        finally { $('stickerUp').disabled = false; renderSettings(); }
+      });
+      $('stickerDel').addEventListener('click', async () => {
+        try { const r = await api.post('sticker-delete', { theme: draft.card_theme }); if (r && r.state) state.stickers = r.state.stickers; toast('已移除贴图'); renderSettings(); loadPreview(true); }
+        catch (e) { toast(e.message || '移除失败'); }
+      });
+      $('setStyle').addEventListener('change', () => { draft.push_style = $('setStyle').value; renderSettings(); syncDirty(); });
+      $('setTheme').addEventListener('change', () => { draft.card_theme = $('setTheme').value; renderSettings(); syncDirty(); });
 
       /* ---------- 操作 ---------- */
       $('roomSearch').addEventListener('input', renderRooms);
       $('roomFilter').addEventListener('change', renderRooms);
       $('setInterval').addEventListener('input', () => { const v = parseInt($('setInterval').value, 10); if (v >= 1 && v <= 1440) { draft.check_interval_minutes = v; syncDirty(); } });
       $('setOffline').addEventListener('change', () => { draft.notify_offline = $('setOffline').checked; syncDirty(); });
-      $('setCover').addEventListener('change', () => { draft.send_cover = $('setCover').checked; syncDirty(); });
+      $('setCover').addEventListener('change', () => { draft.send_cover = $('setCover').checked; renderSettings(); syncDirty(); });
       $('jsonCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('jsonBox').value); toast('已复制'); } catch (_) { $('jsonBox').select(); toast('已选中，按 Ctrl+C 复制'); } });
       $('jsonApply').addEventListener('click', () => {
         const hint = $('jsonHint');
@@ -1037,7 +1095,7 @@
       $('saveButton').addEventListener('click', async () => {
         const btn = $('saveButton'); btn.disabled = true; btn.textContent = '保存中…';
         try {
-          const s = await api.post('save', { check_interval_minutes: Number(draft.check_interval_minutes), notify_offline: !!draft.notify_offline, send_cover: !!draft.send_cover, monitors: draft.monitors.map(m => ({ room_id: String(m.room_id), target_session: m.target_session, enabled: !!m.enabled, notify_at_all: !!m.notify_at_all })) });
+          const s = await api.post('save', { check_interval_minutes: Number(draft.check_interval_minutes), notify_offline: !!draft.notify_offline, send_cover: !!draft.send_cover, push_style: draft.push_style, card_theme: draft.card_theme, monitors: draft.monitors.map(m => ({ room_id: String(m.room_id), target_session: m.target_session, enabled: !!m.enabled, notify_at_all: !!m.notify_at_all })) });
           state = s; draft = fromState(s); saved = pure(draft); renderAll(); toast('已保存，立即生效');
         } catch (e) { toast(e.message || '保存失败'); showError(`保存失败：${e.message || e}`); }
         finally { btn.disabled = false; btn.textContent = '保存'; }
@@ -1178,11 +1236,20 @@
           { t: '检查间隔', at: '#setInterval', x: '多久查一次 B 站，所有直播间共用。1 到 5 分钟比较合适，太频繁可能被 B 站限流。改完保存后立即按新间隔开始计时。' },
           { t: '下播通知', at: '#setOffline', x: '关掉后只在开播时推送，下播不再提醒。' },
           { t: '附带封面', at: '#setCover', x: '推送时带上直播封面。图片发不出去会自动改发纯文字。' },
+          { t: '推送样式', at: '[data-ponder="setCard"]', x: '默认把封面、主播、标题、分区和链接渲染成一张大字号图片推送；也可以换回原来的文字 + 封面。卡片主题有 Folia 深色、初音未来、B站粉、霓虹夜、樱花、喜羊羊、美羊羊、灰太狼、蜡笔小新，下面能实时预览。' },
           { t: '绑定 JSON', at: '[data-ponder="setJson"]', x: '和 AstrBot 插件配置里的 monitors_json 是同一份。可以复制出来备份，或者粘贴进来批量修改，点「按 JSON 更新列表」后再保存。' }
         ] },
         setMain: { name: '检查与推送', chapters: [
           { t: '检查与推送', x: '检查间隔、下播通知、附带封面三项，保存后马上生效。' }
         ] },
+        setCard: { name: '推送样式', chapters: [
+          { t: '推送方式', at: '#setStyle', x: '「渲染成一张图片」会把直播信息和封面画进同一张图，字大醒目；图片发送失败会自动改发文字。' },
+          { t: '卡片主题', at: '#setTheme', x: '换主题后预览会立刻刷新，保存后下一次推送生效。可以先用直播间里的「测试推送」看看真实效果。' },
+          { t: '主题贴图', at: '[data-ponder="sticker"]', x: '每个主题可以单独放一张贴图（建议透明背景 PNG，比如角色立绘或表情），会压在封面右下角。只存在服务器上，换主题互不影响。' },
+          { t: '预览', at: '[data-ponder="cardPreview"]', x: '预览用第一个直播间的实时封面、头像和标题生成；切换「开播 / 下播」可以看两种卡片。下播卡片的封面会变成灰色。' }
+        ] },
+        sticker: { name: '主题贴图', chapters: [{ t: '主题贴图', x: '给当前主题上传一张图，推送卡片会把它压在封面右下角。透明背景的 PNG 效果最好，超过 600 像素会自动缩小。' }] },
+        cardPreview: { name: '卡片预览', chapters: [{ t: '卡片预览', x: '这就是群里会收到的图片。宽 1080 像素，手机上看主播名和标题都很清楚。' }] },
         setJson: { name: '绑定 JSON', chapters: [
           { t: '绑定 JSON', x: '每项有 room_id、target_session、enabled、notify_at_all。target_session 只写群号也行，会自动补成完整会话 ID。' }
         ] },

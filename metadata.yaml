@@ -2,7 +2,7 @@ name: bilibili_live_monitor
 display_name: B站直播监控
 desc: B 站开播、下播提醒，推送到 QQ 群或私聊；带可视化管理面板。
 author: Codex
-version: 0.3.0
+version: 0.4.0
 repo: https://github.com/qiutianpili/astrbot_plugin_bilibili_live_monitor
 astrbot_version: ">=4.29.0"
 views:

@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import os
 import time
@@ -13,6 +14,14 @@ from astrbot.api.message_components import Image, Plain
 from astrbot.core import logger
 from astrbot.core.message.message_event_result import MessageChain
 
+try:
+    from . import card as _card
+except Exception:  # loaded outside a package (tests)
+    import sys as _sys
+
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import card as _card  # type: ignore[no-redef]
+
 try:  # AstrBot >= 4.29: plugin views / web API helpers
     from astrbot.api.web import error_response as _web_error
     from astrbot.api.web import json_response as _web_json
@@ -24,7 +33,7 @@ except Exception:  # pragma: no cover - older AstrBot
 
 
 PLUGIN_NAME = "bilibili_live_monitor"
-PLUGIN_VERSION = "0.3.0"
+PLUGIN_VERSION = "0.4.0"
 PLUGIN_DIR = Path(__file__).resolve().parent
 LEGACY_CONFIG_PATH = PLUGIN_DIR / "config.json"
 
@@ -43,9 +52,18 @@ DEFAULT_CONFIG = {
     "check_interval_minutes": 1,
     "notify_offline": True,
     "send_cover": True,
+    "push_style": "card",
+    "card_theme": "folia",
     "monitors": [],
 }
 OPTION_KEYS = ("notify_offline", "send_cover")
+CHOICE_KEYS = {"push_style": ("card", "text"), "card_theme": tuple(_card.THEMES)}
+FONT_DIR = STATE_DIR / "fonts"
+CARD_DIR = STATE_DIR / "cards"
+FONT_URL = "https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/SC/{}"
+STICKER_DIR = STATE_DIR / "stickers"
+_card.FONT_DIRS.append(FONT_DIR)
+_card.STICKER_DIRS.append(STICKER_DIR)
 LOG_LIMIT = 40
 
 DEFAULT_MONITORS_JSON = "[]"
@@ -84,6 +102,7 @@ class Main(star.Star):
         self.config = self._load_config()
         self._register_page_apis()
         self._task = asyncio.create_task(self._monitor_loop())
+        self._font_task = asyncio.create_task(self._ensure_fonts())
 
     def _load_config(self) -> dict[str, Any]:
         local_data = self._read_local_config()
@@ -171,6 +190,9 @@ class Main(star.Star):
     def _apply_options(self, cfg: dict[str, Any], src: dict[str, Any]) -> None:
         for key in OPTION_KEYS:
             cfg[key] = self._to_bool(src.get(key, cfg.get(key, DEFAULT_CONFIG[key])), default=DEFAULT_CONFIG[key])
+        for key, allowed in CHOICE_KEYS.items():
+            value = str(src.get(key, cfg.get(key, DEFAULT_CONFIG[key])) or "").strip()
+            cfg[key] = value if value in allowed else DEFAULT_CONFIG[key]
 
     def _merge_panel_config(self, panel_data: dict[str, Any], local_data: dict[str, Any]) -> dict[str, Any]:
         local_cfg = self._build_local_config(local_data)
@@ -216,6 +238,8 @@ class Main(star.Star):
         }
         for key in OPTION_KEYS:
             panel_payload[key] = self._to_bool(cfg.get(key, DEFAULT_CONFIG[key]), default=DEFAULT_CONFIG[key])
+        for key in CHOICE_KEYS:
+            panel_payload[key] = cfg.get(key, DEFAULT_CONFIG[key])
 
         try:
             self.panel_config.save_config(panel_payload)
@@ -364,7 +388,31 @@ class Main(star.Star):
         if changed:
             self.config = self._load_config()
 
+    async def _ensure_fonts(self) -> None:
+        """Download Noto Sans SC (Bold/Black/Medium) once for the image cards."""
+        try:
+            FONT_DIR.mkdir(parents=True, exist_ok=True)
+            async with aiohttp.ClientSession() as session:
+                for name in _card.FONT_FILES.values():
+                    path = FONT_DIR / name
+                    if path.exists() and path.stat().st_size > 1_000_000:
+                        continue
+                    async with session.get(FONT_URL.format(name), timeout=aiohttp.ClientTimeout(total=180)) as resp:
+                        if resp.status != 200:
+                            raise RuntimeError(f"HTTP {resp.status}")
+                        data = await resp.read()
+                    tmp = path.with_suffix(".part")
+                    tmp.write_bytes(data)
+                    os.replace(tmp, path)
+                    _card._font_cache.clear()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.warning(f"bilibili_live_monitor: font download failed, cards use system fonts: {e}")
+
     async def terminate(self) -> None:
+        if getattr(self, "_font_task", None) and not self._font_task.done():
+            self._font_task.cancel()
         if getattr(self, "_task", None):
             self._task.cancel()
             try:
@@ -668,6 +716,7 @@ class Main(star.Star):
             raise RuntimeError("Bilibili API returned an invalid live_status")
         room_id_resolved = data.get("room_id") or room_id
         uname = data.get("uname") or TEXT["unknown_anchor"]
+        face = ""
 
         try:
             anchor_url = "https://api.live.bilibili.com/live_user/v1/UserInfo/get_anchor_in_room"
@@ -676,6 +725,7 @@ class Main(star.Star):
                     anchor_payload = await resp.json(content_type=None)
             anchor_info = ((anchor_payload.get("data") or {}).get("info") or {})
             uname = anchor_info.get("uname") or uname
+            face = anchor_info.get("face") or ""
         except Exception as e:
             logger.warning(f"bilibili_live_monitor: anchor info fetch failed: {e}")
 
@@ -693,6 +743,7 @@ class Main(star.Star):
         }
         room["live_key"] = f"{room['room_id']}:{room['live_time']}:{room['title']}"
         room["uid"] = data.get("uid") or ""
+        room["face"] = face.replace("http://", "https://") if isinstance(face, str) else ""
         cached = {**room, "checked_at": time.time(), "error": ""}
         self._room_cache[str(room_id_resolved)] = cached
         if str(room_id) != str(room_id_resolved):
@@ -720,7 +771,52 @@ class Main(star.Star):
         )
         del log[:-LOG_LIMIT]
 
+    async def _download(self, url: str, referer: str) -> bytes | None:
+        if not url or not url.startswith(("http://", "https://")):
+            return None
+        try:
+            headers = {"User-Agent": self._bilibili_headers("")["User-Agent"], "Referer": referer}
+            async with aiohttp.ClientSession(headers=headers) as session:
+                async with session.get(url, timeout=aiohttp.ClientTimeout(total=15)) as resp:
+                    if resp.status != 200:
+                        return None
+                    data = await resp.read()
+            return data if len(data) < 15_000_000 else None
+        except Exception:
+            return None
+
+    async def _render_card(self, room: dict[str, Any], kind: str, theme: str | None = None, at_all: bool = False) -> bytes:
+        referer = f"https://live.bilibili.com/{room.get('room_id')}"
+        cover_url = room.get("cover") if self.config.get("send_cover", True) else ""
+        cover, face = await asyncio.gather(self._download(str(cover_url or ""), referer), self._download(str(room.get("face") or ""), referer))
+        theme = theme or self.config.get("card_theme") or DEFAULT_CONFIG["card_theme"]
+        return await asyncio.to_thread(_card.render_card, room, kind, theme, cover, face, at_all)
+
+    async def _send_card(self, monitor: dict[str, Any], room: dict[str, Any], kind: str) -> bool:
+        data = await self._render_card(room, kind, at_all=bool(monitor.get("notify_at_all")))
+        CARD_DIR.mkdir(parents=True, exist_ok=True)
+        path = CARD_DIR / f"{room['room_id']}-{kind}-{int(time.time())}.jpg"
+        path.write_bytes(data)
+        for old in sorted(CARD_DIR.glob("*.jpg"), key=lambda p: p.stat().st_mtime)[:-20]:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+        verb = {"live": "\u5f00\u64ad\u4e86", "offline": "\u4e0b\u64ad\u4e86", "test": "\u6d4b\u8bd5\u63a8\u9001"}.get(kind, "")
+        caption = f"{room['uname']} {verb}\uff1a{room['url']}"
+        if monitor.get("notify_at_all"):
+            caption = "@\u5168\u4f53\u6210\u5458 " + caption
+        chain = [Image.fromFileSystem(str(path)), Plain(caption)]
+        return bool(await self.context.send_message(str(monitor["target_session"]), MessageChain(chain=chain)))
+
     async def _send_notification(self, monitor: dict[str, Any], room: dict[str, Any], test: bool) -> bool:
+        if self.config.get("push_style", "card") == "card":
+            kind = "test" if test else ("live" if room["live_status"] == 1 else "offline")
+            try:
+                if await self._send_card(monitor, room, kind):
+                    return True
+            except Exception as e:
+                logger.warning(f"bilibili_live_monitor: card push failed for room {room.get('room_id')}, falling back to text: {e}")
         if test:
             title = "[\u6d4b\u8bd5] B\u7ad9\u76f4\u64ad\u6d4b\u8bd5\u63d0\u9192"
         elif room["live_status"] == 1:
@@ -792,6 +888,9 @@ class Main(star.Star):
             ("room", self._page_room, ["GET"], "Look up a Bilibili live room"),
             ("targets", self._page_targets, ["GET"], "QQ groups and friends to push to"),
             ("test", self._page_test, ["POST"], "Send a test notification"),
+            ("preview", self._page_preview, ["GET"], "Render a card preview"),
+            ("sticker/<theme>", self._page_sticker_upload, ["POST"], "Upload a sticker for a card theme"),
+            ("sticker-delete", self._page_sticker_delete, ["POST"], "Remove a card theme sticker"),
         )
         for route, handler, methods, desc in routes:
             try:
@@ -829,7 +928,7 @@ class Main(star.Star):
         if not room:
             return None
         keys = ("room_id", "short_id", "uid", "title", "uname", "live_status", "cover", "area_name",
-                "parent_area_name", "live_time", "url", "checked_at", "error")
+                "parent_area_name", "live_time", "url", "checked_at", "error", "face")
         return {k: room.get(k) for k in keys if k in room}
 
     def _state_view(self) -> dict[str, Any]:
@@ -854,6 +953,10 @@ class Main(star.Star):
             "check_interval_minutes": int(self.config.get("check_interval_minutes") or 1),
             "notify_offline": bool(self.config.get("notify_offline", True)),
             "send_cover": bool(self.config.get("send_cover", True)),
+            "push_style": self.config.get("push_style", "card"),
+            "card_theme": self.config.get("card_theme", "folia"),
+            "themes": _card.theme_options(),
+            "stickers": [k for k in _card.THEMES if _card.sticker_path(k)],
             "monitors": monitors,
             "rooms": rooms,
             "log": list(reversed(self.config.get("log") or []))[:LOG_LIMIT],
@@ -998,3 +1101,63 @@ class Main(star.Star):
         if not ok:
             return self._fail("消息没有发出去，检查机器人是否在线、是否在这个群里")
         return self._ok({"sent": True, "state": self._state_view()})
+
+    async def _page_preview(self) -> Any:
+        query = getattr(_web_request, "query", None)
+        get = (lambda k, d="": str(query.get(k, d) or d)) if query is not None else (lambda k, d="": d)
+        theme = get("theme", self.config.get("card_theme", "folia"))
+        kind = get("kind", "live")
+        if kind not in ("live", "offline", "test"):
+            kind = "live"
+        room_id = get("room_id")
+        if not room_id:
+            monitors = self.config.get("monitors") or []
+            room_id = str(monitors[0]["room_id"]) if monitors else ""
+        room = dict(self._room_cache.get(room_id) or {})
+        if not room.get("title") and room_id:
+            try:
+                room = dict(await self._fetch_room(room_id))
+            except Exception:
+                room = {}
+        if not room.get("title"):
+            room = {"room_id": room_id or "0", "uname": "\u4e3b\u64ad\u540d\u5b57", "title": "\u8fd9\u91cc\u662f\u76f4\u64ad\u6807\u9898\uff0c\u5b57\u53f7\u5f88\u5927", "live_status": 1, "area_name": "\u5206\u533a", "parent_area_name": "", "live_time": "", "url": "https://live.bilibili.com/", "cover": "", "face": ""}
+        room["live_status"] = 1 if kind == "live" else (0 if kind == "offline" else room.get("live_status", 0))
+        try:
+            data = await self._render_card(room, kind, theme=theme)
+        except Exception as e:
+            return self._fail(f"\u6e32\u67d3\u5931\u8d25\uff1a{str(e)[:120]}")
+        return self._ok({"image": "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii"), "theme": theme, "good_font": _card.has_good_font()})
+
+    async def _page_sticker_upload(self, theme: str) -> Any:
+        if theme not in _card.THEMES:
+            return self._fail("\u6ca1\u6709\u8fd9\u4e2a\u4e3b\u9898")
+        try:
+            files = await _web_request.files()
+            upload = files.get("file")
+            if upload is None:
+                return self._fail("\u6ca1\u6536\u5230\u56fe\u7247")
+            STICKER_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = STICKER_DIR / f"{theme}.upload"
+            await upload.save(tmp, max_bytes=10 * 1024 * 1024)
+
+            def convert() -> None:
+                from PIL import Image as _PILImage
+
+                with _PILImage.open(tmp) as im:
+                    im = im.convert("RGBA")
+                    im.thumbnail((600, 600))
+                    im.save(STICKER_DIR / f"{theme}.png", "PNG", optimize=True)
+
+            await asyncio.to_thread(convert)
+            tmp.unlink(missing_ok=True)
+        except Exception as e:
+            return self._fail(f"\u8d34\u56fe\u4fdd\u5b58\u5931\u8d25\uff1a{str(e)[:120]}")
+        return self._ok({"ok": True, "state": self._state_view()})
+
+    async def _page_sticker_delete(self) -> Any:
+        data = await self._payload()
+        theme = str(data.get("theme") or "")
+        path = STICKER_DIR / f"{theme}.png"
+        if theme in _card.THEMES and path.exists():
+            path.unlink()
+        return self._ok({"ok": True, "state": self._state_view()})
